@@ -1,0 +1,3031 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Расчёт ЗП — допы</title>
+<style>
+:root{
+  --bg:#f3f5f9; --card:#ffffff; --ink:#1f2937; --muted:#6b7280;
+  --line:#e5e7eb; --accent:#2563eb; --accent-dk:#1d4ed8;
+  --green:#16a34a; --green-bg:#c6efce; --green-ink:#0b6b2e;
+  --pink-bg:#ffccd5; --pink-line:#eaabc5;
+  --yellow-bg:#fff2cc; --orange-bg:#fce4d6; --blue-bg:#ddebf7;
+  --gray-bg:#f2f2f2; --red:#dc2626;
+  --radius:10px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.1);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"PT Sans",Arial,sans-serif;
+}
+button{font:inherit}
+input,select,textarea{font:inherit;color:var(--ink)}
+
+/* ---------- шапка ---------- */
+header.app{
+  position:sticky;top:0;z-index:30;
+  background:#111c3f;color:#fff;
+  padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;
+}
+header.app .brand{font-weight:700;font-size:17px;letter-spacing:.2px;white-space:nowrap}
+header.app .brand small{display:block;font-weight:400;font-size:11px;color:#9db1e6}
+.monthbox{display:flex;align-items:center;gap:6px;background:#1d2c5c;border:1px solid #31437e;border-radius:8px;padding:3px}
+.monthbox button{
+  background:none;border:0;color:#cdd9ff;cursor:pointer;border-radius:6px;
+  width:30px;height:28px;font-size:16px;line-height:1;
+}
+.monthbox button:hover{background:#31437e;color:#fff}
+.monthbox select{background:#1d2c5c;color:#fff;border:0;border-radius:6px;padding:4px 2px;cursor:pointer;max-width:120px}
+.monthbox input{background:#1d2c5c;color:#fff;border:0;border-radius:6px;width:64px;padding:4px 6px;text-align:center}
+.monthbox .lbl{font-size:11px;color:#9db1e6;margin:0 6px 0 2px}
+.hspace{flex:1}
+.hbtn{
+  border:1px solid #31437e;background:#1d2c5c;color:#e6ecff;border-radius:8px;
+  padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.hbtn:hover{background:#31437e}
+.hbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.hbtn.primary:hover{background:var(--accent-dk)}
+
+/* ---------- вкладки ---------- */
+nav.tabs{
+  display:flex;gap:2px;overflow-x:auto;background:var(--card);
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:25;padding:0 8px;
+}
+nav.tabs button{
+  border:0;background:none;cursor:pointer;color:var(--muted);
+  padding:11px 14px;font-size:14px;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px;
+}
+nav.tabs button:hover{color:var(--ink)}
+nav.tabs button.on{color:var(--accent);font-weight:600;border-bottom-color:var(--accent)}
+
+/* ---------- общий каркас ---------- */
+main{padding:14px;max-width:1180px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin-bottom:14px}
+.card h2{margin:0 0 4px;font-size:17px}
+.card .sub{color:var(--muted);font-size:13px;margin:0 0 12px}
+h2 .chip{font-weight:400;color:var(--muted);font-size:13px}
+
+/* ---------- кнопки ---------- */
+.btn{
+  border:1px solid var(--line);background:var(--card);border-radius:8px;
+  padding:7px 12px;cursor:pointer;color:var(--ink);display:inline-flex;align-items:center;gap:6px;
+}
+.btn:hover{background:#f8fafc;border-color:#d3d8e0}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.primary:hover{background:var(--accent-dk)}
+.btn.danger{color:var(--red);border-color:#f3c1c1}
+.btn.danger:hover{background:#fff5f5}
+.btn.sm{padding:4px 9px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
+.btn.ghost:hover{background:#eff6ff}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 0}
+
+/* ---------- таблицы ---------- */
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table.grid{border-collapse:collapse;width:100%;min-width:640px}
+table.grid th{
+  background:var(--blue-bg);color:#17375e;font-weight:600;text-align:left;
+  padding:8px 10px;border:1px solid #c9d8ee;font-size:13px;white-space:nowrap;
+}
+table.grid td{padding:7px 10px;border:1px solid var(--line);vertical-align:middle}
+table.grid td.num,table.grid th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.grid td.ctr{text-align:center}
+table.grid tr.total td{background:var(--gray-bg);font-weight:700}
+table.grid tr.grand td{background:var(--green-bg);color:var(--green-ink);font-weight:700}
+table.grid tr.pink td{background:var(--pink-bg)}
+table.grid tr.hl:hover td{background:#f6faff;cursor:pointer}
+.num-empty{color:#c6cbd4}
+td .x{
+  border:0;background:none;color:#b0b7c3;cursor:pointer;font-size:15px;padding:2px 6px;border-radius:6px;
+}
+td .x:hover{color:var(--red);background:#fff1f2}
+
+/* ---------- ввод ---------- */
+.in{
+  border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;
+  width:100%;min-width:0;
+}
+.in:focus{outline:2px solid #bfdbfe;border-color:var(--accent)}
+.in.bad{border-color:var(--red);background:#fff5f5}
+.in.n{width:74px;text-align:right}
+.in.ns{width:58px;text-align:right}
+textarea.in{resize:vertical;min-height:56px}
+label.f{display:block;font-size:12px;color:var(--muted);margin:0 0 3px}
+.field{margin-bottom:10px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fgrid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.hint{font-size:12px;color:var(--muted)}
+
+/* ---------- карточка человека ---------- */
+.pers-head{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+.pers-head .who{flex:1 1 240px}
+.pers-head .who b{font-size:17px}
+.pers-head .who .meta{color:var(--muted);font-size:13px}
+.kv{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+  gap:8px;margin:12px 0;
+}
+.kv .box{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fafbfd}
+.kv .box .t{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.kv .box .v{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.kv .box.hl{background:var(--green-bg);border-color:#a9d9b4}
+.kv .box.hl .t{color:var(--green-ink)}
+.kv .box.hl .v{color:var(--green-ink)}
+.kv .box.mid{background:var(--yellow-bg);border-color:#eadfae}
+.kv .box.sumdop{background:var(--orange-bg);border-color:#eecdb4}
+.rates{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+.rates .rt{display:flex;align-items:center;gap:6px;border:1px dashed var(--line);border-radius:8px;padding:6px 10px;background:#fbfcfe}
+.rates .rt b{font-variant-numeric:tabular-nums}
+.thead-note{font-size:12px;color:var(--muted);margin:6px 0 8px}
+.skipcb{accent-color:var(--red)}
+
+/* ---------- тост и модалка ---------- */
+#toast{
+  position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);
+  background:#111c3f;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;
+  transition:.25s;pointer-events:none;z-index:100;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.25);
+  font-size:14px;text-align:center;
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#modal{position:fixed;inset:0;background:rgba(17,28,63,.45);display:none;z-index:90;padding:16px;overflow:auto}
+#modal.show{display:flex;align-items:flex-start;justify-content:center}
+#modal .mbox{
+  background:var(--card);border-radius:12px;max-width:680px;width:100%;margin:6vh 0 6vh;
+  box-shadow:0 12px 40px rgba(0,0,0,.25);padding:18px;
+}
+#modal h3{margin:0 0 12px}
+.mclose{float:right;border:0;background:none;font-size:20px;cursor:pointer;color:var(--muted)}
+.mclose:hover{color:var(--red)}
+.mfoot{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.rep{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;font-size:13.5px;background:#fafbfd}
+.rep b{font-size:13px}
+.rep ul{margin:6px 0 0 18px;padding:0}
+.rep li{margin:2px 0}
+.warn{color:#9a6700}
+
+/* ---------- демо-плашка ---------- */
+.demo-band{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
+  background:#fff8e6;border:1px solid #eadfae;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px;
+}
+
+/* ---------- справка ---------- */
+.doc{font-size:14.5px}
+.doc h4{margin:18px 0 6px}
+.doc p{margin:6px 0}
+.doc ul,.doc ol{margin:6px 0 6px 20px;padding:0}
+.doc li{margin:3px 0}
+.doc code{background:#eef2f9;border-radius:5px;padding:1px 6px;font-size:13px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;background:#fff;font-size:12px}
+
+/* ---------- пусто ---------- */
+.empty{padding:26px 10px;text-align:center;color:var(--muted)}
+.empty .b{margin-top:10px}
+
+/* ---------- медиа ---------- */
+@media (max-width:640px){
+  main{padding:10px}
+  .card{padding:10px}
+  header.app{padding:8px 10px}
+  header.app .brand small{display:none}
+  .fgrid,.fgrid3{grid-template-columns:1fr}
+  .kv{grid-template-columns:1fr 1fr}
+  .btn{padding:8px 12px}
+  table.grid{min-width:560px}
+  .pers-head .who b{font-size:15px}
+}
+@media print{
+  header.app,nav.tabs,.btnrow,.noprint,#toast,#modal{display:none!important}
+  body{background:#fff}
+  .card{box-shadow:none;border-color:#bbb}
+  .tw{overflow:visible}
+  table.grid{min-width:0}
+}
+</style>
+</head>
+<body>
+<header class="app">
+  <div class="brand">Расчёт ЗП<small>доп. работы · ППР · допы</small></div>
+  <div class="monthbox" title="Месяц, за который идёт расчёт">
+    <button data-act="m-prev" aria-label="Предыдущий месяц">‹</button>
+    <select data-act="m-sel" aria-label="Месяц"></select>
+    <input data-act="m-year" type="number" min="2000" max="2100" value="2026" aria-label="Год">
+    <button data-act="m-next" aria-label="Следующий месяц">›</button>
+  </div>
+  <div class="hspace"></div>
+  <button class="hbtn" data-act="import-x">📂 Импорт .xlsx</button>
+  <button class="hbtn primary" data-act="excel">⬇ Excel</button>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"></main>
+<div id="toast" role="status"></div>
+<div id="modal"><div class="mbox" id="mbox"></div></div>
+
+<script>
+/**
+ * zp_core.js — ядро расчёта ЗП. Без DOM; работает и в Node, и в браузере.
+ * Модель: сотрудники (оклад, условия), работы (НЧ/СКС по строкам), доплаты (ГСМ и т.п.).
+ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+  root.ZPCore = api;
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+'use strict';
+
+var MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+/* ---------- формат и парсинг чисел ---------- */
+
+/** 65632.5 -> '65 632,5'; 83500 -> '83 500' (лишние нули убираются) */
+function fmtMoney(x) {
+  if (x == null || !isFinite(x)) return '';
+  var neg = x < 0 ? '-' : '';
+  x = Math.abs(x);
+  var s = (Math.round(x * 100) / 100).toFixed(2);
+  if (/\.00$/.test(s)) s = s.slice(0, -3);
+  else if (/0$/.test(s)) s = s.slice(0, -1);
+  var i = s.indexOf('.');
+  var intPart = i < 0 ? s : s.slice(0, i);
+  var frac = i < 0 ? '' : s.slice(i + 1);
+  intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return neg + intPart + (frac ? ',' + frac : '');
+}
+
+/** Для формул Excel: dot-десятичная, без лишних нулей. 4.75 -> '4.75' */
+function fmtF(x) {
+  if (x == null || !isFinite(x)) return '0';
+  return String(Math.round(x * 100) / 100);
+}
+
+/** '1 098,50' | '1098.5' | '4,75' -> число; пусто/мусор -> null */
+function parseNum(s) {
+  if (s == null) return null;
+  s = String(s).replace(/\u00A0/g, ' ').trim();
+  if (!s) return null;
+  s = s.replace(/\s+/g, '').replace(',', '.');
+  if (!/^-?\d*\.?\d*$/.test(s) || s === '-' || s === '.') return null;
+  var n = parseFloat(s);
+  return isFinite(n) ? n : null;
+}
+
+function round2(x) { return Math.round(x * 100) / 100; }
+function round0(x) { return Math.round(x); }
+
+/* ---------- состояние ---------- */
+
+function newState() {
+  return {
+    version: 2, seq: 1,
+    settings: { rateNCH: 650, rateSKS: 900, taxPct: 6, labelNCH: 'НЧ', labelSKS: 'СКС', org: 'Инженерная служба' },
+    ui: { month: 9, year: 2026, tab: 'svod', emp: null, search: '' },
+    emps: [], works: [], extras: [],
+    catalog: []   // справочник типовых работ: {id, name, nch, sks, qty, skip}
+  };
+}
+
+/* ---------- миграция старых сохранений (v1 -> v2) ---------- */
+
+function migrate(st) {
+  if (!st) return newState();
+  if (st.version >= 2 && st.catalog) return st;
+  var def = newState();
+  st.version = 2;
+  st.settings = st.settings || def.settings;
+  st.ui = st.ui || def.ui;
+  st.emps = st.emps || [];
+  st.works = st.works || [];
+  st.extras = st.extras || [];
+  if (!st.seq) st.seq = 1000;
+  st.seq = Math.max(st.seq, 2000);
+  st.catalog = seedCatalog();
+  return st;
+}
+
+function byId(arr, id) {
+  for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i];
+  return null;
+}
+function nextId(state) { return state.seq++; }
+
+/* ---------- расчёт ---------- */
+
+function ratesFor(state, emp) {
+  var s = state.settings;
+  var nch = (emp && emp.rateNCH != null && emp.rateNCH !== '') ? +emp.rateNCH : s.rateNCH;
+  var sks = (emp && emp.rateSKS != null && emp.rateSKS !== '') ? +emp.rateSKS : s.rateSKS;
+  return { nch: nch, sks: sks };
+}
+
+/** Сумма строки работы. Пропущенные (skip) не считаются. */
+function workSum(w, rates) {
+  if (w.skip) return 0;
+  return round2((w.nch || 0) * rates.nch + (w.sks || 0) * rates.sks);
+}
+
+/** Делитель «гросс-апа»: 6% -> 0.94 (итого / 0.94 = сумма до вычета налога) */
+function grossDiv(state) {
+  var p = +state.settings.taxPct || 0;
+  return 1 - p / 100;
+}
+
+/** Полный расчёт по сотруднику за месяц y/m. */
+function calcMonth(state, empId, y, m) {
+  var emp = byId(state.emps, empId);
+  var rates = ratesFor(state, emp);
+  var rows = [], wsum = 0, skipped = 0;
+  state.works.forEach(function (w) {
+    if (w.emp !== empId || w.y !== y || w.m !== m) return;
+    var s = workSum(w, rates);
+    if (w.skip) skipped++; else wsum = round2(wsum + s);
+    rows.push({ w: w, sum: s });
+  });
+  var dopyExtra = 0, plus = 0, extraRows = [];
+  state.extras.forEach(function (e) {
+    if (e.emp !== empId || e.y !== y || e.m !== m) return;
+    if (e.group === 'plus') plus = round2(plus + (+e.amount || 0));
+    else dopyExtra = round2(dopyExtra + (+e.amount || 0));
+    extraRows.push(e);
+  });
+  var oklad = (emp && emp.oklad != null && emp.oklad !== '') ? +emp.oklad : 0;
+  var dopy = round2(wsum + dopyExtra);
+  var itogoDopy = round2(dopy + plus);
+  var itogo = round2(oklad + itogoDopy);
+  var div = grossDiv(state) || 1;
+  var grossV = itogo / div;
+  return {
+    emp: emp, rates: rates, rows: rows, extraRows: extraRows,
+    skipped: skipped, counted: rows.length - skipped,
+    wsum: wsum, dopyExtra: dopyExtra, plus: plus,
+    dopy: dopy, itogoDopy: itogoDopy, oklad: oklad,
+    itogo: itogo, gross: grossV, grossR: round0(grossV),
+    hasData: rows.length > 0 || extraRows.length > 0
+  };
+}
+
+/** Итог по всем сотрудникам за месяц (для сводки). */
+function calcAll(state, y, m) {
+  var list = state.emps.map(function (e) { return calcMonth(state, e.id, y, m); });
+  var t = { oklad: 0, dopy: 0, itogo: 0, gross: 0 };
+  list.forEach(function (c) { t.oklad += c.oklad; t.dopy += c.itogoDopy; t.itogo += c.itogo; t.gross += c.grossR; });
+  t.list = list;
+  t.grossTotal = round0(t.itogo / (grossDiv(state) || 1));
+  return t;
+}
+
+/* ---------- месяцы ---------- */
+
+function keyYM(y, m) { return y * 12 + m; }
+function unkeyYM(k) { return [Math.floor(k / 12), k % 12]; }
+
+/** Все месяцы, по которым есть данные; + выбранный в UI. По возрастанию. */
+function monthsWithData(state, includeSelected) {
+  var set = {};
+  state.works.forEach(function (w) { set[keyYM(w.y, w.m)] = 1; });
+  state.extras.forEach(function (e) { set[keyYM(e.y, e.m)] = 1; });
+  if (includeSelected !== false) set[keyYM(state.ui.year, state.ui.month)] = 1;
+  return Object.keys(set).map(Number).sort(function (a, b) { return a - b; })
+    .map(unkeyYM).map(function (p) { return { y: p[0], m: p[1] }; });
+}
+
+function monthLabel(y, m, withYear) {
+  var M = MONTHS[m].toLowerCase();
+  return withYear ? M + ' ' + String(y).slice(2) : M;
+}
+
+/** Есть ли в списке месяцы разных годов (для подписей вида «апр 26») */
+function multiYear(months) {
+  var ys = {};
+  months.forEach(function (p) { ys[p.y] = 1; });
+  return Object.keys(ys).length > 1;
+}
+
+/* ---------- имена листов ---------- */
+
+var SHEET_BAD = /[\[\]:*?\/\\]/g;
+function sheetName(fio, used) {
+  var s = String(fio || '').trim().replace(SHEET_BAD, ' ').replace(/\s+/g, ' ');
+  var p = s.split(' ').filter(Boolean);
+  var base = p[0] || 'Сотрудник';
+  if (p.length > 1) {
+    base += ' ' + p.slice(1).map(function (x) { return x.charAt(0).toUpperCase() + '.'; }).join('');
+  }
+  base = base.slice(0, 31);
+  var name = base, i = 2;
+  while (used[name]) { name = (base + ' (' + i + ')').slice(0, 31); i++; }
+  return name;
+}
+
+/* ---------- демо-данные (по скриншотам пользователя) ---------- */
+
+var DEMO_EMPS = [
+  // [локация, ФИО, телефон, оформление, условия, оклад]
+  ['Уфа', 'Вихляев Михаил Валерьевич', '89174335236', '', '', null],
+  ['Каргалы', 'Шилин Валентин Александрович', '89097888886', 'самозанятый', '2550р. за магазин, 15 магазинов = 38250р. + 500р. связь', 38250],
+  ['Белорецк', 'Малахов Игорь Николаевич', '89063731509', 'ИП', '83000р. + 500р. связь', 83000],
+  ['Учалы', 'Нугазов Азамат Халитович', '89965818043', 'штат', '65000р. + 500р. связь', 65000],
+  ['Сибай', 'Мусин Азамат Ринатович', '89279256767', 'штат', '80550р. + выход в вых. день + 5000р. склад + 500р. связь', 80550],
+  ['Стерлитамак', 'Ефимов Никита Николаевич', '89659409198', 'штат', '78000р. + 500р. связь', 78000],
+  ['Магнитогорск', 'Козлов Владимир Юрьевич', '89220120176', 'штат', '78000р. + 500р. связь', 78000],
+  ['Мелеуз', 'Куртив Марат Зейтуляевич', '89373235588', 'ИП', 'допнуть до 90000р. + 7000р. склад + 500р. связь', 90000],
+  ['Магнитогорск', 'Филиппов Юрий Викторович', '89995834507', 'самозанятый', '83000р. + 500р. связь', 83000],
+  ['ППР МГН', 'Баранков Дмитрий Сергеевич', '89823402100', '', 'ППР = 500р., ППР/в день = 750р.', null],
+  ['Склад МГН', 'Лапонова Полина Вадимовна', '89000208775', 'самозанятый', '73000р.', 73000],
+  ['Логист/инженер', 'Чупров Николай Аркадьевич', '', 'штат', '', null],
+  ['', 'Егоров Валерий', '', 'штат', 'Старший инженер. 87500р.', 87500]
+];
+
+function demoState() {
+  var st = newState();
+  st.catalog = seedCatalog();
+  DEMO_EMPS.forEach(function (d) {
+    st.emps.push({
+      id: nextId(st), fio: d[1], loc: d[0], phone: d[2], employment: d[3],
+      terms: d[4], oklad: d[5], rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: ''
+    });
+  });
+  return st;
+}
+
+/* ---------- справочник типовых работ ---------- */
+
+/** Стартовый справочник: типовые проекты из практики (взят из файлов пользователя + расширенное). */
+function seedCatalog() {
+  return [
+    { name: 'ТС5 Проект. Монтаж КСО/Демонтаж РКУ', nch: 4.75, sks: 3, qty: 1, skip: false },
+    { name: 'Замена коммутатора', nch: 1, sks: 1, qty: 1, skip: false },
+    { name: 'Замена коммутатора (сложная, 2 этажа)', nch: 2, sks: 2, qty: 1, skip: false },
+    { name: 'Демонтаж кассы', nch: 1, sks: 0, qty: 1, skip: false },
+    { name: 'Установка кассы', nch: 1, sks: 0, qty: 1, skip: false },
+    { name: 'Подключение хлебопечей', nch: 0.5, sks: 1, qty: 1, skip: false },
+    { name: 'Подключение хлебопечей (без СКС)', nch: 0.5, sks: 0, qty: 1, skip: false },
+    { name: 'Монтаж СКС для кофемашины', nch: null, sks: 1, qty: 1, skip: true },
+    { name: 'ППР магазина', nch: 4, sks: 2, qty: 1, skip: false },
+    { name: 'ППР магазина (2 инженера)', nch: 8, sks: 4, qty: 1, skip: false },
+    { name: 'Замена матрицы весов', nch: 1.5, sks: 0.5, qty: 1, skip: false },
+    { name: 'Монтаж/демонтаж камеры видеонаблюдения', nch: 1, sks: 0.5, qty: 1, skip: false },
+    { name: 'Прокладка кабеля (точка)', nch: 0.5, sks: 0.5, qty: 1, skip: false },
+    { name: 'Настройка Wi-Fi сети', nch: 1, sks: 1, qty: 1, skip: false },
+    { name: 'Замена БП кассы', nch: 0.75, sks: 0.25, qty: 1, skip: false }
+  ].map(function (t) { t.id = 'c' + t.name.length + '-' + Math.abs(hashStr(t.name)) + ''; t.src = 'seed'; return t; });
+}
+
+function hashStr(s) {
+  var h = 0;
+  for (var i = 0; i < String(s).length; i++) h = (h * 31 + String(s).charCodeAt(i)) | 0;
+  return h;
+}
+
+/** Поиск по справочнику: без учёта регистра/ё, по всем словам запроса.
+ *  Слово считается найденным по префиксу: «коммутаторы» найдёт «коммутатор…»,
+ *  «касса» найдёт «кассу/кассы» (окончания не мешают). */
+function searchCatalog(state, q) {
+  q = String(q || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!q) return (state.catalog || []).slice(0, 8);
+  var words = q.split(/\s+/).map(stemRu);
+  return (state.catalog || []).filter(function (t) {
+    var n = String(t.name || '').toLowerCase().replace(/ё/g, 'е');
+    var tokens = n.split(/[^а-яa-z0-9]+/).filter(Boolean).map(stemRu);
+    return words.every(function (w) {
+      return tokens.some(function (tok) { return tok.indexOf(w) === 0 || w.indexOf(tok) === 0; });
+    });
+  });
+}
+
+/** Простая нормализация: отрезает частые русские окончания, сохраняет основу ≥4 символов. */
+function stemRu(w) {
+  w = String(w || '').toLowerCase().replace(/ё/g, 'е');
+  var ENDINGS = ['ов', 'ам', 'ах', 'ей', 'ой', 'ом', 'ем', 'ы', 'и', 'а', 'у', 'ю', 'е', 'я', 'o'];
+  for (var i = 0; i < ENDINGS.length; i++) {
+    var e = ENDINGS[i];
+    if (w.length - e.length >= 4 && w.slice(-e.length) === e) {
+      return w.slice(0, w.length - e.length);
+    }
+  }
+  return w;
+}
+
+/** Пополнение справочника из работ: как выглядит работа в файле по человеку. */
+function catalogLearn(state, w) {
+  var name = String(w.desc || '').trim();
+  if (!name || /итого/i.test(name)) return false;
+  var nch = (w.nch != null && w.nch !== '') ? +w.nch : null;
+  var sks = (w.sks != null && w.sks !== '') ? +w.sks : null;
+  if (nch == null && sks == null) return false;
+  // уже есть?
+  var ex = (state.catalog || []).some(function (t) {
+    return String(t.name).toLowerCase().replace(/ё/g, 'е') === name.toLowerCase().replace(/ё/g, 'е');
+  });
+  if (ex) return false;
+  state.catalog.push({ id: 'w' + (1000 + state.catalog.length), name: name, nch: nch, sks: sks, qty: w.qty || 1, skip: false, src: 'работа' });
+  return true;
+}
+
+/** Пример строк для кнопки «Добавить пример» (механики из файла пользователя). */
+function sampleWorks() {
+  return [
+    { sap: 'E660', zno: '17864502', qty: 1, desc: 'ТС5 Проект. Монтаж КСО/Демонтаж РКУ', nch: 4.75, sks: 3, skip: false, note: '' },
+    { sap: '367H', zno: '17864352', qty: 1, desc: 'ТС5 Проект. Монтаж КСО/Демонтаж РКУ', nch: 5.75, sks: 3, skip: false, note: '' },
+    { sap: 'E660', zno: '17821089', qty: 1, desc: 'Демонтаж кассы', nch: 1, sks: 0, skip: false, note: '' },
+    { sap: '3B2R', zno: '17614234', qty: 1, desc: 'Подключение хлебопечей', nch: 0.5, sks: 1, skip: false, note: '' },
+    { sap: 'X738', zno: '17447030', qty: 1, desc: 'Подключение хлебопечей', nch: 0.5, sks: 0, skip: false, note: '' },
+    { sap: 'E660', zno: '17356877', qty: 1, desc: 'Монтаж СКС для кофемашины', nch: null, sks: 1, skip: true, note: 'розовая — не считается' }
+  ];
+}
+function sampleExtras() {
+  return [
+    { name: 'ГСМ', amount: 5320, group: 'dopy' },
+    { name: 'ДОП.СМЕНА', amount: 7000, group: 'plus' }
+  ];
+}
+
+return {
+  MONTHS: MONTHS,
+  fmtMoney: fmtMoney, fmtF: fmtF, parseNum: parseNum,
+  round2: round2, round0: round0,
+  newState: newState, demoState: demoState, byId: byId, nextId: nextId, migrate: migrate,
+  ratesFor: ratesFor, workSum: workSum, grossDiv: grossDiv,
+  calcMonth: calcMonth, calcAll: calcAll,
+  monthsWithData: monthsWithData, monthLabel: monthLabel, multiYear: multiYear,
+  sheetName: sheetName,
+  seedCatalog: seedCatalog, searchCatalog: searchCatalog, catalogLearn: catalogLearn,
+  sampleWorks: sampleWorks, sampleExtras: sampleExtras
+};
+});
+
+</script>
+
+<script>
+/**
+ * zp_xlsx.js — запись и чтение .xlsx без библиотек (чистый JS).
+ * Работает в браузере и Node (DecompressionStream для чтения чужих файлов).
+ *
+ * Листы:
+ *  «Сводка»   — оклад / доп.работы / общее + ИТОГО и ИТОГО + 6% (зелёная), как в сводке пользователя.
+ *  «Общая»    — локация/ФИО/телефон/оформление/ЗП + столбцы по месяцам + ИТОГО.
+ *  «<Фамилия И.О.>» — «Доп работы и ППР»: ставки над столбцами, таблица работ,
+ *                     ГСМ и прочие доплаты строками, справа блок ОКЛАД/ДОПЫ/ДОП.СМЕНА/
+ *                     ИТОГО ДОПЫ/ИТОГО/ИТОГО + 6% (зелёная).
+ */
+(function (root, factory) {
+  var deps = factory();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = deps; }
+  root.ZPXlsx = deps;
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+'use strict';
+
+var C = (typeof ZPCore !== 'undefined') ? ZPCore
+      : (typeof require !== 'undefined' ? require('./zp_core.js') : null);
+
+/* ================= Zip (store) ================= */
+
+function crc32(buf) {
+  var t = crc32.table;
+  if (!t) {
+    t = crc32.table = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+  }
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < buf.length; i++) c = t[(c ^ buf[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+function makeZip(entries) {
+  var enc = new TextEncoder();
+  var local = [], central = [], offset = 0;
+  var now = new Date();
+  var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  var dosDate = ((((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF) || ((1 << 5) | 1);
+
+  entries.forEach(function (e) {
+    var nameBytes = enc.encode(e.name);
+    var data = e.data;
+    var crc = crc32(data);
+
+    var lh = new Uint8Array(30 + nameBytes.length);
+    var dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, 0, true);
+    dv.setUint16(8, 0, true);            // store
+    dv.setUint16(10, dosTime, true);
+    dv.setUint16(12, dosDate, true);
+    dv.setUint32(14, crc, true);
+    dv.setUint32(18, data.length, true);
+    dv.setUint32(22, data.length, true);
+    dv.setUint16(26, nameBytes.length, true);
+    dv.setUint16(28, 0, true);
+    lh.set(nameBytes, 30);
+    local.push(lh, data);
+
+    var ch = new Uint8Array(46 + nameBytes.length);
+    var cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    ch.set(nameBytes, 46);
+    central.push(ch);
+
+    offset += lh.length + data.length;
+  });
+
+  var cdSize = 0; central.forEach(function (c) { cdSize += c.length; });
+  var eocd = new Uint8Array(22);
+  var ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+
+  var total = offset + cdSize + 22;
+  var out = new Uint8Array(total), pos = 0;
+  function push(a) { out.set(a, pos); pos += a.length; }
+  local.forEach(push); central.forEach(push); push(eocd);
+  return out;
+}
+
+/* ================= XML базовые ================= */
+
+var XML_ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/[&<>"]/g, function (c) { return XML_ESC[c]; });
+}
+
+function colLetter(i) {
+  var s = '';
+  i = +i;
+  do { var r = i % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor(i / 26) - 1; } while (i >= 0);
+  return s;
+}
+
+function cell(ref, v, style) {
+  var a = style ? ' s="' + style + '"' : '';
+  if (v == null || v === '') return '<c r="' + ref + '"' + a + '/>';
+  if (typeof v === 'object' && v.f) {
+    return '<c r="' + ref + '"' + a + '><f>' + esc(v.f) + '</f></c>';
+  }
+  if (typeof v === 'number') return '<c r="' + ref + '"' + a + '><v>' + C.fmtF(v) + '</v></c>';
+  return '<c r="' + ref + '"' + a + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+}
+
+/** cells: массив {v, s} по индексам колонок (0-based); пропуски null. */
+function row(idx, cells) {
+  var out = '<row r="' + idx + '">';
+  for (var i = 0; i < cells.length; i++) {
+    var c = cells[i];
+    if (c == null) continue;
+    out += cell(colLetter(i) + idx, c.v, c.s);
+  }
+  return out + '</row>';
+}
+
+/* ================= Стили ================= */
+/** Программная карта: имя -> индекс xf. */
+var STYLES = [
+  { n: 'DEFAULT', xf: '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>' },
+  { n: 'HEADER',  xf: '<xf numFmtId="0" fontId="1" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' },
+  { n: 'TITLE',   xf: '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" applyFont="1"/>' },
+  { n: 'MONTH',   xf: '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>' },
+  { n: 'BOLD',    xf: '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>' },
+  { n: 'OKLAD',   xf: '<xf numFmtId="164" fontId="1" fillId="4" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' },
+  { n: 'SUM',     xf: '<xf numFmtId="164" fontId="1" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' },
+  { n: 'GREEN',   xf: '<xf numFmtId="164" fontId="1" fillId="3" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' },
+  { n: 'DOPY',    xf: '<xf numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1"/>' },
+  { n: 'IROW',    xf: '<xf numFmtId="164" fontId="1" fillId="6" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/>' },
+  { n: 'VAL',     xf: '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' },
+  { n: 'NUMF',    xf: '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>' },
+  { n: 'TXT',     xf: '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/>' },
+  { n: 'CENTER',  xf: '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>' },
+  { n: 'LINK',    xf: '<xf numFmtId="0" fontId="3" fillId="0" borderId="1" applyFont="1" applyBorder="1"/>' },
+  { n: 'PINK',    xf: '<xf numFmtId="164" fontId="0" fillId="7" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>' },
+  { n: 'NOTE',    xf: '<xf numFmtId="0" fontId="4" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' },
+  { n: 'GRAYT',   xf: '<xf numFmtId="0" fontId="0" fillId="6" borderId="1" applyBorder="1" applyFill="1"/>' }
+];
+var S = {};
+STYLES.forEach(function (st, i) { S[st.n] = i; });
+
+function styleSheetXml() {
+  var fills = [
+    '<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFCE4D6"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F2F2"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor indexed="64"/></patternFill></fill>'
+  ];
+  var borders = [
+    '<border><left/><right/><top/><bottom/><diagonal/></border>',
+    '<border><left style="thin"><color rgb="FF9E9E9E"/></left><right style="thin"><color rgb="FF9E9E9E"/></right><top style="thin"><color rgb="FF9E9E9E"/></top><bottom style="thin"><color rgb="FF9E9E9E"/></bottom><diagonal/></border>'
+  ];
+  var fonts = [
+    '<font><sz val="11"/><name val="Arial"/><color rgb="FF1F1F1F"/></font>',
+    '<font><sz val="11"/><name val="Arial"/><b/><color rgb="FF1F1F1F"/></font>',
+    '<font><sz val="9"/><name val="Arial"/><color rgb="FF7F7F7F"/></font>',
+    '<font><sz val="11"/><name val="Arial"/><u/><color rgb="FF0563C1"/></font>',
+    '<font><sz val="9"/><name val="Arial"/><i/><color rgb="FF7F7F7F"/></font>',
+    '<font><sz val="14"/><name val="Arial"/><b/><color rgb="FF1F1F1F"/></font>'
+  ];
+  var numFmts = '<numFmts count="2">' +
+    '<numFmt numFmtId="164" formatCode="#,##0.##"/>' +
+    '<numFmt numFmtId="165" formatCode="0.##"/>' +
+    '</numFmts>';
+  var xfs = STYLES.map(function (st) { return st.xf; });
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    numFmts +
+    '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts>' +
+    '<fills count="' + fills.length + '">' + fills.join('') + '</fills>' +
+    '<borders count="' + borders.length + '">' + borders.join('') + '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Обычный" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+}
+
+/* ================= Сборка worksheet ================= */
+
+function worksheetXml(opts) {
+  // opts: rows[], cols[{i,width}], autoFilter?, freeze {x,y}, fitToWidth
+  var cols = (opts.cols || []).map(function (c) {
+    return '<col min="' + (c.i + 1) + '" max="' + (c.i + 1) + '" width="' + c.w + '" customWidth="1"/>';
+  }).join('');
+  var pane = '';
+  if (opts.freeze) {
+    var f = opts.freeze;
+    var tl = colLetter(f.x) + (f.y + 1);
+    pane = '<pane xSplit="' + f.x + '" ySplit="' + f.y + '" topLeftCell="' + tl + '" activePane="bottomRight" state="frozen"/>' +
+           '<selection pane="bottomRight" activeCell="' + tl + '" sqref="' + tl + '"/>';
+  }
+  var af = opts.autoFilter ? '<autoFilter ref="' + opts.autoFilter + '"/>' : '';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    '<sheetViews><sheetView' + (opts.freeze ? '' : ' workbookViewId="0"') + '>' + pane + '</sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="15"/>' +
+    (cols ? '<cols>' + cols + '</cols>' : '') +
+    '<sheetData>' + opts.rows.join('') + '</sheetData>' +
+    af +
+    '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
+    '<pageSetup fitToWidth="1" fitToHeight="0" orientation="' + (opts.landscape ? 'landscape' : 'portrait') + '"/>' +
+    '</worksheet>';
+}
+
+/* ================= Лист по человеку ================= */
+
+/**
+ * calc = ZPCore.calcMonth(...). Возвращает {name, xml}.
+ * Структура (колонки A..H + блок J:K):
+ *   1: «Доп работы и ППР» (A) | месяц (D)          J1 «ОКЛАД» K1
+ *   7: ставки над НЧ/СКС (F7, G7)                 J2 «ДОПЫ» K2=Итог
+ *   8: заголовок таблицы №|SAP|ЗНО|Кол-во|Наименование|НЧ|СКС|СУММА
+ *   9..: работы; потом доплаты (ГСМ и т.п.)
+ *   посл.: «ИТОГО» под СУММА
+ *   J:K: ОКЛАД / ДОПЫ / [ДОП.СМЕНА...] / ИТОГО ДОПЫ / ИТОГО / ИТОГО + 6% (зелёная)
+ */
+function makePersonSheet(calc, y, m, settings) {
+  var emp = calc.emp || {};
+  var rates = calc.rates;
+  var nchName = (emp.labelNCH || settings.labelNCH || 'НЧ');
+  var sksName = (emp.labelSKS || settings.labelSKS || 'СКС');
+  var pct = +settings.taxPct || 0;
+  var div = (1 - pct / 100);
+  var divStr = C.fmtF(div);
+  var ym = C.monthLabel(y, m, true);           // «октябрь 2026»
+  var ymShort = String(m + 1).padStart(2, '0') + '.' + y;  // «10.2026»
+
+  // --- раскладка строк таблицы ---
+  var tableRows = [];   // {type:'work'|'extra', w?, e?}
+  calc.rows.forEach(function (rw) { tableRows.push({ type: 'work', w: rw.w, sum: rw.sum }); });
+  calc.extraRows.forEach(function (e) {
+    if (e.group !== 'plus') tableRows.push({ type: 'extra', e: e });
+  });
+
+  var HDR = 8, DATA0 = 9;
+  var lastData = DATA0 + tableRows.length - 1;      // может быть 8, если пусто
+  var itogoRow = tableRows.length ? lastData + 1 : 0; // строка ИТОГО (если есть данные)
+
+  // --- правый блок J:K ---
+  var plusList = calc.extraRows.filter(function (e) { return e.group === 'plus'; });
+  var rightRows = [];
+  rightRows.push(['ОКЛАД', emp.oklad != null ? +emp.oklad : null, 'OKLAD']);
+  rightRows.push(['ДОПЫ', itogoRow ? { f: 'H' + itogoRow } : 0, 'SUM']);
+  plusList.forEach(function (e) {
+    rightRows.push([String(e.name || 'ДОПЛАТА').toUpperCase(), +e.amount || 0, 'SUM']);
+  });
+  var kDopy = 2, kPlus0 = 3, kPlus1 = kPlus0 + plusList.length - 1;
+  var fItogoDopy = plusList.length
+    ? { f: 'K' + kDopy + '+SUM(K' + kPlus0 + ':K' + kPlus1 + ')' }
+    : { f: 'K' + kDopy };
+  rightRows.push(['ИТОГО ДОПЫ', fItogoDopy, 'DOPY']);
+  var kItogoDopy = rightRows.length; // строка «ИТОГО ДОПЫ»
+  rightRows.push(['ИТОГО', { f: 'K1+K' + kItogoDopy }, 'IROW']);
+  rightRows.push(['ИТОГО + ' + pct + '%', { f: 'ROUND(K' + (kItogoDopy + 1) + '/' + divStr + ',0)' }, 'GREEN']);
+
+  // --- строки листа ---
+  var rows = [];
+  rows.push(row(1, [
+    { v: 'Доп работы и ППР', s: S.TITLE },
+    null, null,
+    { v: ym, s: S.MONTH }
+  ]));
+  // правый блок: строки 1..len
+  rightRows.forEach(function (rr, i) {
+    var rNum = i + 1;
+    var cells = [null, null, null, null, null, null, null, null, null,
+      { v: rr[0], s: S.BOLD }, { v: rr[1], s: S[rr[2]] }];
+    // строка 1 уже добавлена: дописываем J1:K1 в неё
+    if (rNum === 1) {
+      rows[0] = row(1, [
+        { v: 'Доп работы и ППР', s: S.TITLE }, null, null,
+        { v: ym, s: S.MONTH }, null, null, null, null, null,
+        { v: rr[0], s: S.BOLD }, { v: rr[1], s: S[rr[2]] }
+      ]);
+    } else {
+      rows.push(row(rNum, cells));
+    }
+  });
+
+  // ставка над столбцами (строка 7) — заполняет промежуток
+  rows.push(row(7, [null, null, null, null, null,
+    { v: rates.nch, s: S.OKLAD }, { v: rates.sks, s: S.OKLAD }]));
+
+  // заголовок таблицы (строка 8)
+  rows.push(row(HDR, [
+    { v: '№', s: S.HEADER }, { v: 'SAP/№ маг', s: S.HEADER }, { v: 'ЗНО', s: S.HEADER },
+    { v: 'Кол-во', s: S.HEADER }, { v: 'Наименование работ', s: S.HEADER },
+    { v: nchName, s: S.HEADER }, { v: sksName, s: S.HEADER }, { v: 'СУММА', s: S.HEADER }
+  ]));
+
+  // данные
+  var num = 0;
+  tableRows.forEach(function (tr, i) {
+    var rNum = DATA0 + i;
+    if (tr.type === 'work') {
+      num++;
+      var w = tr.w;
+      rows.push(row(rNum, [
+        { v: num, s: S.CENTER },
+        { v: w.sap || '', s: S.TXT },
+        { v: w.zno || '', s: S.LINK },
+        { v: w.qty || '', s: S.CENTER },
+        { v: w.desc || '', s: S.TXT },
+        { v: w.nch != null ? +w.nch : null, s: S.NUMF },
+        { v: w.sks != null ? +w.sks : null, s: S.NUMF },
+        w.skip ? { v: null, s: S.PINK }
+               : { v: { f: 'ROUND(F' + rNum + '*$F$7+G' + rNum + '*$G$7,2)' }, s: S.VAL }
+      ]));
+    } else {
+      rows.push(row(rNum, [
+        null, null, null, null,
+        { v: tr.e.name || '', s: S.TXT }, null, null,
+        { v: +tr.e.amount || 0, s: S.VAL }
+      ]));
+    }
+  });
+
+  // ИТОГО
+  if (itogoRow) {
+    rows.push(row(itogoRow, [
+      null, null, null, null, null, null,
+      { v: 'ИТОГО', s: S.BOLD },
+      { v: { f: 'SUM(H' + DATA0 + ':H' + lastData + ')' }, s: S.IROW }
+    ]));
+  }
+
+  // сортировка по номеру строки (правый блок шел вперемешку)
+  rows.sort(function (a, b) {
+    var ra = +/<row r="(\d+)"/.exec(a)[1], rb = +/<row r="(\d+)"/.exec(b)[1];
+    return ra - rb;
+  });
+
+  var name = C.sheetName(emp.fio || 'Сотрудник', {});
+  var xml = worksheetXml({
+    rows: rows,
+    cols: [{ i: 0, w: 6 }, { i: 1, w: 11 }, { i: 2, w: 13 }, { i: 3, w: 7 }, { i: 4, w: 46 },
+           { i: 5, w: 8 }, { i: 6, w: 8 }, { i: 7, w: 12 }, { i: 8, w: 3 }, { i: 9, w: 13 }, { i: 10, w: 13 }],
+    autoFilter: tableRows.length ? 'A' + HDR + ':H' + lastData : null,
+    freeze: { x: 0, y: HDR },
+    landscape: true
+  });
+  return { name: name, xml: xml, calc: calc };
+}
+
+/* ================= Сводка ================= */
+
+function makeSvodSheet(state, y, m) {
+  var all = C.calcAll(state, y, m);
+  var pct = +state.settings.taxPct || 0;
+  var divStr = C.fmtF(1 - pct / 100);
+  var ym = C.monthLabel(y, m, true);
+  var rows = [];
+  rows.push(row(1, [{ v: 'Сводка за ' + ym, s: S.TITLE }]));
+  rows.push(row(2, [
+    { v: '№', s: S.HEADER }, { v: 'Сотрудник', s: S.HEADER }, { v: 'Локация', s: S.HEADER },
+    { v: 'оклад', s: S.HEADER }, { v: доп.работы', s: S.HEADER }, { v: 'общее', s: S.HEADER }
+  ]));
+  var n = state.emps.length;
+  var DATA0 = 3, last = DATA0 + n - 1;
+  state.emps.forEach(function (e, i) {
+    var c = all.list[i];
+    var rNum = DATA0 + i;
+    rows.push(row(rNum, [
+      { v: i + 1, s: S.CENTER },
+      { v: e.fio || '', s: S.TXT },
+      { v: e.loc || '', s: S.TXT },
+      { v: e.oklad != null ? +e.oklad : null, s: S.VAL },
+      { v: c.hasData ? c.itogoDopy : null, s: S.VAL },
+      { v: { f: 'D' + rNum + '+E' + rNum }, s: S.DOPY }
+    ]));
+  });
+  var totRow = last + 1;
+  if (n) {
+    rows.push(row(totRow, [
+      null, { v: 'ИТОГО', s: S.BOLD }, null,
+      { v: { f: 'SUM(D' + DATA0 + ':D' + last + ')' }, s: S.IROW },
+      { v: { f: 'SUM(E' + DATA0 + ':E' + last + ')' }, s: S.IROW },
+      { v: { f: 'SUM(F' + DATA0 + ':F' + last + ')' }, s: S.IROW }
+    ]));
+    rows.push(row(totRow + 1, [
+      null, { v: 'ИТОГО + ' + pct + '%', s: S.BOLD }, null, null, null,
+      { v: { f: 'ROUND(F' + totRow + '/' + divStr + ',0)' }, s: S.GREEN }
+    ]));
+  }
+  var xml = worksheetXml({
+    rows: rows,
+    cols: [{ i: 0, w: 5 }, { i: 1, w: 34 }, { i: 2, w: 16 }, { i: 3, w: 12 }, { i: 4, w: 12 }, { i: 5, w: 13 }],
+    autoFilter: n ? 'A2:F' + last : null,
+    freeze: { x: 0, y: 2 },
+    landscape: false
+  });
+  return { name: 'Сводка', xml: xml, all: all };
+}
+
+/* ================= Общая таблица ================= */
+
+function makeCommonSheet(state) {
+  var months = C.monthsWithData(state, true);
+  var nM = months.length;
+  var baseCols = [ // A..E
+    { i: 0, w: 14 }, { i: 1, w: 30 }, { i: 2, w: 13 }, { i: 3, w: 13 }, { i: 4, w: 40 }
+  ];
+  var cols = baseCols.slice();
+  for (var k = 0; k < nM; k++) cols.push({ i: 5 + k, w: 11 });
+  cols.push({ i: 5 + nM, w: 12 });
+
+  var rows = [];
+  var hdr = [{ v: 'локация', s: S.HEADER }, { v: 'Имя', s: S.HEADER }, { v: 'телефон', s: S.HEADER },
+    { v: 'оформление', s: S.HEADER }, { v: 'ЗП', s: S.HEADER }];
+  months.forEach(function (p) { hdr.push({ v: C.monthLabel(p.y, p.m, false) + ' ' + String(p.y).slice(2), s: S.HEADER }); });
+  hdr.push({ v: 'ИТОГО', s: S.HEADER });
+  rows.push(row(1, hdr));
+
+  var n = state.emps.length;
+  var DATA0 = 2, last = DATA0 + n - 1;
+  state.emps.forEach(function (e, i) {
+    var rNum = DATA0 + i;
+    var cells = [
+      { v: e.loc || '', s: S.TXT }, { v: e.fio || '', s: S.TXT }, { v: e.phone || '', s: S.TXT },
+      { v: e.employment || '', s: S.TXT }, { v: e.terms || '', s: S.NOTE }
+    ];
+    months.forEach(function (p) {
+      var c = C.calcMonth(state, e.id, p.y, p.m);
+      cells.push({ v: c.hasData ? c.itogoDopy : null, s: S.VAL });
+    });
+    var firstM = colLetter(5), lastM = colLetter(5 + nM - 1);
+    cells.push(nM ? { v: { f: 'SUM(' + firstM + rNum + ':' + lastM + rNum + ')' }, s: S.DOPY } : { v: null, s: S.DOPY });
+    rows.push(row(rNum, cells));
+  });
+
+  if (n) {
+    var totRow = last + 1;
+    var tcells = [null, { v: 'ИТОГО', s: S.BOLD }, null, null, null];
+    months.forEach(function (p, k) {
+      var L = colLetter(5 + k);
+      tcells.push({ v: { f: 'SUM(' + L + DATA0 + ':' + L + last + ')' }, s: S.IROW });
+    });
+    var LI = colLetter(5 + nM);
+    tcells.push({ v: { f: 'SUM(' + LI + DATA0 + ':' + LI + last + ')' }, s: S.IROW });
+    rows.push(row(totRow, tcells));
+  }
+
+  var xml = worksheetXml({
+    rows: rows,
+    cols: cols,
+    autoFilter: n ? 'A1:' + colLetter(5 + nM) + last : null,
+    freeze: { x: 5, y: 1 },
+    landscape: true
+  });
+  return { name: 'Общая', xml: xml };
+}
+
+/* ================= Сборка книги ================= */
+
+function buildWorkbook(sheetList) {
+  // sheetList: [{name, xml}]
+  var enc = new TextEncoder();
+  var ct = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+    '<Default Extension="xml" ContentType="application/xml"/>',
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'];
+  var wbSheets = [];
+  var wbRels = [];
+  sheetList.forEach(function (sh, i) {
+    var n = i + 1;
+    ct.push('<Override PartName="/xl/worksheets/sheet' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
+    wbSheets.push('<sheet name="' + esc(sh.name) + '" sheetId="' + n + '" r:id="rId' + n + '"/>');
+    wbRels.push('<Relationship Id="rId' + n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + n + '.xml"/>');
+  });
+  var nSheets = sheetList.length;
+  wbRels.push('<Relationship Id="rId' + (nSheets + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
+  ct.push('</Types>');
+
+  var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<workbookPr/>' +
+    '<sheets>' + wbSheets.join('') + '</sheets>' +
+    '<calcPr calcId="171027" fullCalcOnLoad="1"/>' +
+    '</workbook>';
+
+  var wbRelsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + wbRels.join('') + '</Relationships>';
+
+  var rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+    '</Relationships>';
+
+  var entries = [
+    { name: '[Content_Types].xml', data: enc.encode(ct.join('')) },
+    { name: '_rels/.rels', data: enc.encode(rootRels) },
+    { name: 'xl/workbook.xml', data: enc.encode(workbook) },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRelsXml) },
+    { name: 'xl/styles.xml', data: enc.encode(styleSheetXml()) }
+  ];
+  sheetList.forEach(function (sh, i) {
+    entries.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: enc.encode(sh.xml) });
+  });
+  return makeZip(entries);
+}
+
+/** Полная выгрузка за месяц: Сводка + Общая + Справочник + листы по сотрудникам с данными. */
+function exportMonth(state, y, m) {
+  var used = { 'Сводка': 1, 'Общая': 1, 'Справочник': 1 };
+  var sheets = [];
+  sheets.push(makeSvodSheet(state, y, m));
+  sheets.push(makeCommonSheet(state));
+  if (state.catalog && state.catalog.length) sheets.push(makeCatalogSheet(state));
+  state.emps.forEach(function (e) {
+    var c = C.calcMonth(state, e.id, y, m);
+    if (!c.hasData) return;
+    var sh = makePersonSheet(c, y, m, state.settings);
+    sh.name = C.sheetName(e.fio || 'Сотрудник', used);
+    used[sh.name] = 1;
+    sheets.push(sh);
+  });
+  return buildWorkbook(sheets);
+}
+
+/* ================= Справочник ================= */
+
+function makeCatalogSheet(state) {
+  var rows = [];
+  rows.push(row(1, [
+    { v: 'Справочник типовых работ', s: S.TITLE },
+    { v: 'НЧ×' + state.settings.rateNCH + ' + СКС×' + state.settings.rateSKS, s: S.MONTH }
+  ]));
+  rows.push(row(2, [
+    { v: 'Наименование', s: S.HEADER }, { v: 'НЧ', s: S.HEADER }, { v: 'СКС', s: S.HEADER },
+    { v: 'Кол-во', s: S.HEADER }, { v: 'Сумма', s: S.HEADER }, { v: 'не считать', s: S.HEADER }
+  ]));
+  var items = state.catalog || [];
+  items.forEach(function (t, i) {
+    var r = 3 + i;
+    var sum = (t.skip || (t.nch == null && t.sks == null)) ? null
+      : ((t.nch || 0) * state.settings.rateNCH + (t.sks || 0) * state.settings.rateSKS);
+    rows.push(row(r, [
+      { v: t.name || '', s: S.TXT },
+      { v: t.nch != null ? +t.nch : null, s: S.NUMF },
+      { v: t.sks != null ? +t.sks : null, s: S.NUMF },
+      { v: t.qty || 1, s: S.CENTER },
+      { v: sum != null ? { f: 'ROUND(B' + r + '*' + state.settings.rateNCH + '+C' + r + '*' + state.settings.rateSKS + ',2)' } : null, s: t.skip ? S.PINK : S.VAL },
+      { v: t.skip ? 'да' : '', s: S.CENTER }
+    ]));
+  });
+  var xml = worksheetXml({
+    rows: rows,
+    cols: [{ i: 0, w: 44 }, { i: 1, w: 7 }, { i: 2, w: 7 }, { i: 3, w: 8 }, { i: 4, w: 12 }, { i: 5, w: 11 }],
+    freeze: { x: 0, y: 2 },
+    landscape: false
+  });
+  return { name: 'Справочник', xml: xml };
+}
+
+/* ================= Чтение .xlsx ================= */
+
+async function inflateRaw(u8) {
+  if (typeof DecompressionStream === 'undefined') {
+    throw new Error('DecompressionStream недоступен: импорт .xlsx не поддерживается этим браузером (вставьте данные через Ctrl+C/Ctrl+V)');
+  }
+  var stream = new Response(u8).body.pipeThrough(new DecompressionStream('deflate-raw'));
+  var buf = await new Response(stream).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+function textUnesc(s) {
+  if (s.indexOf('&') < 0) return s;
+  var out = String(s)
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#x([0-9a-fA-F]+);/g, function (_, hx) { return String.fromCodePoint(parseInt(hx, 16)); })
+    .replace(/&#(\d+);/g, function (_, dd) { return String.fromCodePoint(parseInt(dd, 10)); })
+    .replace(/&amp;/g, '&');
+  return out;
+}
+
+/** Разбор xlsx: {sheets:[{name, rows:[[string|null]]}]} (значения как строки). */
+async function readXlsx(buf) {
+  var u8 = new Uint8Array(buf);
+  var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+
+  // EOCD
+  var eocd = -1;
+  for (var i = u8.length - 22; i >= 0 && i > u8.length - 22 - 65536; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('Не похоже на .xlsx (ZIP не найден)');
+  var count = dv.getUint16(eocd + 10, true);
+  var cdOff = dv.getUint32(eocd + 16, true);
+
+  var dec = new TextDecoder('utf-8');
+  var entries = [];
+  var p = cdOff;
+  for (var e = 0; e < count; e++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('Central directory повреждён');
+    var method = dv.getUint16(p + 10, true);
+    var compSize = dv.getUint32(p + 20, true);
+    var nameLen = dv.getUint16(p + 28, true);
+    var extraLen = dv.getUint16(p + 30, true);
+    var commentLen = dv.getUint16(p + 32, true);
+    var lho = dv.getUint32(p + 42, true);
+    var name = dec.decode(u8.subarray(p + 46, p + 46 + nameLen));
+    entries.push({ name: name, method: method, compSize: compSize, lho: lho });
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+
+  var files = {};
+  for (var k = 0; k < entries.length; k++) {
+    var en = entries[k];
+    if (dv.getUint32(en.lho, true) !== 0x04034b50) throw new Error('Local header повреждён');
+    var lnameLen = dv.getUint16(en.lho + 26, true);
+    var lextraLen = dv.getUint16(en.lho + 28, true);
+    var dstart = en.lho + 30 + lnameLen + lextraLen;
+    var comp = u8.subarray(dstart, dstart + en.compSize);
+    var data;
+    if (en.method === 0) data = comp;
+    else if (en.method === 8) data = await inflateRaw(comp);
+    else throw new Error('Метод сжатия не поддерживается: ' + en.method);
+    files[en.name] = data;
+  }
+
+  function text(name) { return files[name] ? dec.decode(files[name]) : ''; }
+
+  // sharedStrings
+  var sst = [];
+  var sstXml = text('xl/sharedStrings.xml');
+  if (sstXml) {
+    var siRe = /<si>([\s\S]*?)<\/si>/g, mm;
+    while ((mm = siRe.exec(sstXml))) {
+      var ts = '';
+      var tRe = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g, tm;
+      while ((tm = tRe.exec(mm[1]))) ts += tm[1];
+      sst.push(textUnesc(ts));
+    }
+  }
+
+  // workbook + rels: имя -> файл (порядок атрибутов не важен)
+  var wbXml = text('xl/workbook.xml');
+  var relsXml = text('xl/_rels/workbook.xml.rels');
+  var relMap = {};
+  var relRe = /<Relationship\b[^>]*>/g, rm;
+  while ((rm = relRe.exec(relsXml))) {
+    var rtag = rm[0];
+    var rid = /\bId="([^"]+)"/.exec(rtag);
+    var rtg = /\bTarget="([^"]+)"/.exec(rtag);
+    if (rid && rtg) {
+      relMap[rid[1]] = rtg[1].replace(/^\//, '').replace(/^xl\//, '');
+    }
+  }
+
+  var sheets = [];
+  var shRe = /<sheet\b[^>]*>/g, sm;
+  while ((sm = shRe.exec(wbXml))) {
+    var stag = sm[0];
+    var sname = /\bname="([^"]*)"/.exec(stag);
+    var srid = /\br:id="([^"]*)"/.exec(stag);
+    if (!sname || !srid) continue;
+    var fname = relMap[srid[1]];
+    if (!fname || !files['xl/' + fname]) continue;
+    var xml = dec.decode(files['xl/' + fname]);
+    var grid = {};           // {rowIdx: {colIdx: value}}
+    var rowRe = /<row[^>]*\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g, rmm;
+    while ((rmm = rowRe.exec(xml))) {
+      var rIdx = +rmm[1] - 1;
+      var cells = grid[rIdx] = grid[rIdx] || {};
+      var cRe = /<c\b([^>]*?)\/>|<c\b([^>]*?)>([\s\S]*?)<\/c>/g, cm;
+      while ((cm = cRe.exec(rmm[2]))) {
+        var attrs = cm[1] || cm[2] || '';
+        var body = cm[3] || '';
+        var ref = /(?:^|\s)r="([A-Z]+)(\d+)"/.exec(attrs);
+        if (!ref) continue;
+        var colIdx = 0, mult = 1;
+        for (var ci = ref[1].length - 1; ci >= 0; ci--) { colIdx += (ref[1].charCodeAt(ci) - 64) * mult; mult *= 26; }
+        colIdx -= 1;
+        var t = /(?:^|\s)t="([^"]+)"/.exec(attrs);
+        t = t ? t[1] : 'n';
+        var val = null;
+        if (t === 's') {
+          var vm = /<v>([\s\S]*?)<\/v>/.exec(body);
+          if (vm) val = sst[+vm[1]] != null ? sst[+vm[1]] : null;
+        } else if (t === 'inlineStr') {
+          var im = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/.exec(body);
+          if (im) val = textUnesc(im[1]);
+        } else {
+          var vn = /<v>([\s\S]*?)<\/v>/.exec(body);
+          if (vn) val = vn[1];
+        }
+        if (val != null) cells[colIdx] = val;
+      }
+    }
+    var nameU = textUnesc(sname[1]);
+    // в матрицу
+    var maxR = -1;
+    Object.keys(grid).forEach(function (r) { maxR = Math.max(maxR, +r); });
+    var matrix = [];
+    for (var rr = 0; rr <= maxR; rr++) {
+      var g = grid[rr] || {};
+      var maxC = -1;
+      Object.keys(g).forEach(function (c) { maxC = Math.max(maxC, +c); });
+      var line = [];
+      for (var cc = 0; cc <= maxC; cc++) line.push(g[cc] != null ? g[cc] : null);
+      matrix.push(line);
+    }
+    sheets.push({ name: nameU, rows: matrix });
+  }
+  if (!sheets.length) throw new Error('В файле не найдено листов');
+  return { sheets: sheets };
+}
+
+return {
+  S: S, esc: esc, colLetter: colLetter,
+  makeZip: makeZip, styleSheetXml: styleSheetXml, worksheetXml: worksheetXml,
+  makePersonSheet: makePersonSheet, makeSvodSheet: makeSvodSheet, makeCommonSheet: makeCommonSheet,
+  makeCatalogSheet: makeCatalogSheet,
+  buildWorkbook: buildWorkbook, exportMonth: exportMonth,
+  readXlsx: readXlsx
+};
+});
+
+</script>
+
+<script>
+/**
+ * zp_import.js — импорт существующих файлов пользователя в состояние программы.
+ * Поддерживает:
+ *  1) «файлик по человеку»: лист «Доп работы и ППР» (ставки, работы, ГСМ, доп. смены);
+ *  2) «общую таблицу»: локация/Имя/телефон/оформление/ЗП + месяцы.
+ * Фамилия листа -> сопоставление с сотрудником по ФИО (создаётся при отсутствии).
+ */
+(function (root, factory) {
+  var deps = factory();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = deps; }
+  root.ZPImport = deps;
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+'use strict';
+
+var C = (typeof ZPCore !== 'undefined') ? ZPCore
+      : (typeof require !== 'undefined' ? require('./zp_core.js') : null);
+
+var MONTH_WORDS = {
+  'январ': 0, 'феврал': 1, 'март': 2, 'апрел': 3, 'май': 4, 'мае': 4, 'июн': 5, 'июл': 6,
+  'август': 7, 'сентябр': 8, 'октябр': 9, 'ноябр': 10, 'декабр': 11
+};
+
+/** Из «октябрь 26» / «10.2026» / «10.2026 г.» -> {y, m} | null */
+function parseYM(s) {
+  if (s == null) return null;
+  s = String(s).trim().toLowerCase();
+  var dm = /^(\d{1,2})[.\/](\d{4})/.exec(s);
+  if (dm) return { m: +dm[1] - 1, y: +dm[2] };
+  var mm = /(\d{4})/.exec(s);
+  var y = mm ? +mm[1] : null;
+  for (var w in MONTH_WORDS) {
+    if (s.indexOf(w) === 0 || s.indexOf(' ' + w) >= 0) {
+      return { m: MONTH_WORDS[w], y: y || (new Date().getFullYear()) };
+    }
+  }
+  return null;
+}
+
+/** Поиск ячейки с заголовком по вхождению текста; возвращает {r, c} | null */
+function findHeader(rows, texts, fromR, toR) {
+  fromR = fromR || 0; toR = toR == null ? Math.min(rows.length, 12) : toR;
+  for (var r = fromR; r < toR; r++) {
+    var line = rows[r] || [];
+    for (var c = 0; c < line.length; c++) {
+      var v = line[c];
+      if (v == null) continue;
+      var low = String(v).toLowerCase().replace(/ё/g, 'е');
+      for (var t = 0; t < texts.length; t++) {
+        if (low.indexOf(texts[t].toLowerCase().replace(/ё/g, 'е')) >= 0) return { r: r, c: c, v: v };
+      }
+    }
+  }
+  return null;
+}
+
+function num(v) {
+  var n = C.parseNum(v);
+  return n == null ? null : n;
+}
+
+/* ------------------ импорт файла по человеку ------------------ */
+
+function importPersonSheet(st, sheet, opts) {
+  var report = { kind: 'person', sheet: sheet.name, works: 0, extras: 0, emp: null, warnings: [] };
+  var rows = sheet.rows;
+  if (!rows.length) { report.warnings.push('лист пустой'); return report; }
+
+  // сотрудник: имя листа «Фамилия И.О.» или из A-колонки заголовка
+  var emp = matchEmp(st, sheet.name);
+  if (!emp) {
+    var fioGuess = sheet.name.replace(/\s*[({][^)}]*[)}]\s*$/, '').trim();
+    emp = matchEmp(st, fioGuess);
+  }
+  if (!emp) {
+    // создаём нового
+    emp = { id: C.nextId(st), fio: cleanFio(sheet.name), loc: '', phone: '', employment: '', terms: '', oklad: null, rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: '' };
+    st.emps.push(emp);
+    report.warnings.push('сотрудник не найден — создан «' + emp.fio + '»');
+  }
+  report.emp = emp;
+
+  // месяц: строка 1, ищем ячейку с датой; иначе opts.y/m
+  var ym = null;
+  (rows[0] || []).some(function (v) { if (v != null && parseYM(String(v))) { ym = parseYM(String(v)); return true; } return false; });
+  if (!ym) {
+    for (var rr = 0; rr < Math.min(rows.length, 5); rr++) {
+      var line = rows[rr] || [];
+      for (var i = 0; i < line.length; i++) {
+        if (line[i] != null && parseYM(String(line[i]))) { ym = parseYM(String(line[i])); break; }
+      }
+      if (ym) break;
+    }
+  }
+  if (!ym && opts && opts.ym) ym = opts.ym;
+  if (!ym) { report.warnings.push('месяц не распознан — данные не импортированы'); return report; }
+  report.ym = ym;
+
+  // ставки: ищем в первых 8 строках два числа, одно над колонкой НЧ/СКС...
+  // надёжнее: найти заголовок таблицы (строка с «наименован» + «сумма»), ставки — числа в той же колонке выше
+  var hdr = findHeader(rows, ['наименован']);
+  var rateNCH = null, rateSKS = null;
+  var colNCH = null, colSKS = null, colSUM = null, colSAP = null, colZNO = null, colQty = null, colDesc = null, colNum = null;
+  if (hdr) {
+    var hr = rows[hdr.r];
+    for (var cc = 0; cc < hr.length; cc++) {
+      var h = hr[cc] != null ? String(hr[cc]).toLowerCase().replace(/ё/g, 'е') : '';
+      if (colNum == null && (h === '№' || h === 'n')) colNum = cc;
+      if (colSAP == null && (h.indexOf('sap') >= 0 || h.indexOf('№ маг') >= 0)) colSAP = cc;
+      if (colZNO == null && h.indexOf('зно') >= 0) colZNO = cc;
+      if (colQty == null && h.indexOf('кол') >= 0 && h.indexOf('во') >= 0) colQty = cc;
+      if (colDesc == null && h.indexOf('наименован') >= 0) colDesc = cc;
+      if (colNCH == null && h.indexOf('нч') >= 0) colNCH = cc;
+      if (colSKS == null && (h.indexOf('скс') >= 0)) colSKS = cc;
+      if (colSUM == null && h.indexOf('сумма') >= 0) colSUM = cc;
+    }
+    // ставки: в колонках НЧ/СКС выше заголовка ищем числа (обычно 650/900)
+    [colNCH, colSKS].forEach(function (col, idx) {
+      if (col == null) return;
+      for (var r2 = 0; r2 < hdr.r; r2++) {
+        var v = rows[r2] && rows[r2][col] != null ? num(rows[r2][col]) : null;
+        if (v != null && v >= 50 && v <= 5000) { if (idx === 0) rateNCH = v; else rateSKS = v; break; }
+      }
+    });
+    if (rateNCH != null) emp.rateNCH = rateNCH;
+    if (rateSKS != null) emp.rateSKS = rateSKS;
+  }
+
+  // правый блок: ОКЛАД/ДОПЫ и т.п. — колонки с «ОКЛАД»
+  var ok = findHeader(rows, ['оклад']);
+  if (ok && ok.r < 8) {
+    // значение справа от метки в той же строке
+    for (var c3 = ok.c + 1; c3 < (rows[ok.r] || []).length; c3++) {
+      var v3 = num((rows[ok.r] || [])[c3]);
+      if (v3 != null && v3 > 1000) { emp.oklad = v3; break; }
+    }
+  }
+
+  // работы: строки ниже заголовка, пока есть данные в колонке описания или SAP
+  if (hdr) {
+    var plusNames = {};  // имена доплат-«плюсов» (ДОП.СМЕНА и т.п.) из правого блока — чтобы не дублировать
+    var rightLabels = [];
+    for (var r4 = 0; r4 < Math.min(rows.length, 10); r4++) {
+      (rows[r4] || []).forEach(function (v, c) {
+        if (v == null) return;
+        var low = String(v).toLowerCase().replace(/ё/g, 'е');
+        if (/^(оклад|допы|итого|гсм|доп\.?\s?смена)/.test(low)) rightLabels.push({ r: r4, c: c, low: low, v: v });
+      });
+    }
+
+    // «плюс»-доплаты из правого блока (ДОП.СМЕНА и т.п.): метка и число справа в той же строке
+    rightLabels.forEach(function (rl) {
+      if (!/^доп\.?\s*смена/.test(rl.low)) return;
+      var line = rows[rl.r] || [];
+      var amount = null;
+      for (var c = rl.c + 1; c < line.length; c++) {
+        var nv = num(line[c]);
+        if (nv != null && nv > 0) { amount = nv; break; }
+      }
+      if (amount == null) return;
+      // дубликат?
+      var dup = st.extras.some(function (e) {
+        return e.emp === emp.id && e.y === ym.y && e.m === ym.m && /^доп\.?\s*смена/i.test(String(e.name));
+      });
+      var dupRow = false;
+      if (dup) return;
+      st.extras.push({ id: C.nextId(st), emp: emp.id, y: ym.y, m: ym.m, name: 'ДОП.СМЕНА', amount: amount, group: 'plus' });
+      report.extras++;
+    });
+
+    for (var r5 = hdr.r + 1; r5 < rows.length; r5++) {
+      var line5 = rows[r5] || [];
+      var desc = colDesc != null ? line5[colDesc] : (line5[colDesc == null ? 4 : colDesc]);
+      var sap = colSAP != null ? line5[colSAP] : null;
+      var zno = colZNO != null ? line5[colZNO] : null;
+      var sum = colSUM != null ? num(line5[colSUM]) : null;
+      var hasAny = [desc, sap, zno, sum].some(function (x) { return x != null && x !== ''; });
+      if (!hasAny) continue;
+
+      // строка-доплата: имя в колонке описания, число в СУММА, нет НЧ/СКС/SAP — или метка из правого блока (ГСМ)
+      var nch = colNCH != null ? num(line5[colNCH]) : null;
+      var sks = colSKS != null ? num(line5[colSKS]) : null;
+      var isExtraRow = false;
+      if (desc != null && sum != null && !sap && !zno && !nch && !sks) {
+        isExtraRow = true;
+      }
+      // пропустить строку ИТОГО
+      if (desc != null && String(desc).toLowerCase().indexOf('итого') >= 0) continue;
+      if (String(sap).toLowerCase && String(sap).toLowerCase().indexOf('итого') >= 0) continue;
+
+      if (isExtraRow) {
+        var name5 = String(desc).trim();
+        var grp = /^доп\.?\s*смена/i.test(name5) ? 'plus' : 'dopy';
+        // если эта же доплата уже посчитана в правом блоке (K-колонка), не дублировать:
+        var dup = rightLabels.some(function (rl) {
+          if (rl.low.indexOf('итого') === 0) return false;
+          return rl.low.replace(/[^а-яa-z]/g, '') === name5.toLowerCase().replace(/[^а-яa-z]/g, '');
+        });
+        var amount = sum;
+        if (!amount || dup) continue;
+        st.extras.push({ id: C.nextId(st), emp: emp.id, y: ym.y, m: ym.m, name: name5, amount: amount, group: grp });
+        report.extras++;
+      } else {
+        var skipFlag = (sum == null) && (nch == null || nch === 0) && (sks != null);
+        st.works.push({
+          id: C.nextId(st), emp: emp.id, y: ym.y, m: ym.m,
+          sap: sap != null ? String(sap) : '', zno: zno != null ? String(zno) : '',
+          qty: colQty != null ? (num(line5[colQty]) || 1) : 1,
+          desc: desc != null ? String(desc) : '',
+          nch: nch, sks: sks, skip: !!skipFlag, note: ''
+        });
+        report.works++;
+      }
+    }
+  }
+  return report;
+}
+
+function cleanFio(name) {
+  // «Шилин В.А. (2)» -> «Шилин В.А.»
+  var s = String(name).replace(/\s*[({][^)}]*[)}]\s*$/, '').trim();
+  if (/^[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.?$/i.test(s)) {
+    // «Фамилия И.О.» — оставляем как есть (короткое имя)
+    return s;
+  }
+  return s;
+}
+
+/** Сопоставление: по полному ФИО, по «Фамилия И.О.», по фамилии. */
+function matchEmp(st, name) {
+  var s = String(name || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!s) return null;
+  var norm = s.replace(/\s*[({][^)}]*[)}]\s*$/, '');
+  // 1) полное совпадение ФИО
+  for (var i = 0; i < st.emps.length; i++) {
+    var f = st.emps[i].fio.toLowerCase().replace(/ё/g, 'е').trim();
+    if (f === norm) return st.emps[i];
+  }
+  // 2) «фамилия и.о.» против «фамилия имя отчество»
+  var m = /^([а-я-]+)\s+([а-я])\.\s?([а-я])\./.exec(norm);
+  if (m) {
+    for (var j = 0; j < st.emps.length; j++) {
+      var fj = st.emps[j].fio.toLowerCase().replace(/ё/g, 'е').trim().split(/\s+/);
+      if (fj[0] === m[1] && fj.length >= 3 && fj[1][0] === m[2] && fj[2][0] === m[3]) return st.emps[j];
+    }
+  }
+  // 3) по фамилии
+  var fam = norm.split(/\s+/)[0];
+  var hits = st.emps.filter(function (e) {
+    return e.fio.toLowerCase().replace(/ё/g, 'е').trim().split(/\s+/)[0] === fam;
+  });
+  if (hits.length === 1) return hits[0];
+  return null;
+}
+
+/* ------------------ импорт общей таблицы ------------------ */
+
+var COMMON_MONTHS = ['январ', 'феврал', 'март', 'апрел', 'май', 'мае', 'июн', 'июл', 'август', 'сентябр', 'октябр', 'ноябр', 'декабр'];
+
+function importCommonSheet(st, sheet) {
+  var report = { kind: 'common', sheet: sheet.name, employees: 0, warnings: [] };
+  var rows = sheet.rows;
+  if (!rows.length) { report.warnings.push('лист пустой'); return report; }
+  var hdrRow = 0;
+  // ищем строку с «имя»/«фио» — обычно первая
+  for (var r = 0; r < Math.min(rows.length, 5); r++) {
+    var line = rows[r] || [];
+    for (var c = 0; c < line.length; c++) {
+      if (line[c] != null && /имя|фио|сотрудник/i.test(String(line[c]))) { hdrRow = r; break; }
+    }
+  }
+  var hdr = rows[hdrRow] || [];
+  var iName = null, iLoc = null, iPhone = null, iEmpType = null, iTerms = null;
+  var monthCols = {};   // colIdx -> {y,m}
+  for (var c2 = 0; c2 < hdr.length; c2++) {
+    var h = hdr[c2] != null ? String(hdr[c2]).toLowerCase().replace(/ё/g, 'е').trim() : '';
+    if (!h) continue;
+    if (iName == null && (h.indexOf('имя') >= 0 || h.indexOf('фио') >= 0)) iName = c2;
+    else if (iLoc == null && (h.indexOf('локаци') >= 0 || h.indexOf('город') >= 0)) iLoc = c2;
+    else if (iPhone == null && h.indexOf('телефон') >= 0) iPhone = c2;
+    else if (iEmpType == null && h.indexOf('оформлен') >= 0) iEmpType = c2;
+    else if (iTerms == null && (h === 'зп' || h.indexOf('услови') >= 0)) iTerms = c2;
+    else {
+      // месяц?
+      var ym = parseYM(h) || (function () {
+        for (var w = 0; w < COMMON_MONTHS.length; w++) {
+          if (h.indexOf(COMMON_MONTHS[w]) === 0) {
+            var yy = /(\d{2,4})/.exec(h);
+            var yr = yy ? (+yy[1] < 100 ? 2000 + +yy[1] : +yy[1]) : new Date().getFullYear();
+            return { m: w, y: yr };
+          }
+        }
+        return null;
+      })();
+      if (ym) monthCols[c2] = ym;
+    }
+  }
+  if (iName == null) { report.warnings.push('колонка «Имя» не найдена'); return report; }
+
+  for (var r3 = hdrRow + 1; r3 < rows.length; r3++) {
+    var line3 = rows[r3] || [];
+    var fio = line3[iName];
+    if (fio == null || !String(fio).trim()) continue;
+    if (/итого/i.test(String(fio))) continue;
+    var emp = matchEmp(st, String(fio).trim());
+    var created = false;
+    if (!emp) {
+      emp = { id: C.nextId(st), fio: String(fio).trim(), loc: '', phone: '', employment: '', terms: '', oklad: null, rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: '' };
+      st.emps.push(emp);
+      created = true;
+    }
+    if (iLoc != null && line3[iLoc] != null) emp.loc = String(line3[iLoc]);
+    if (iPhone != null && line3[iPhone] != null) emp.phone = String(line3[iPhone]);
+    if (iEmpType != null && line3[iEmpType] != null) emp.employment = String(line3[iEmpType]);
+    if (iTerms != null && line3[iTerms] != null) emp.terms = String(line3[iTerms]);
+    report.employees++;
+    if (created) report.warnings.push('новый сотрудник: ' + emp.fio);
+
+    // месяцы -> extras со «суммой допов», если нет работ (иначе конфликт — пропускаем)
+    for (var mc in monthCols) {
+      var val = num(line3[+mc]);
+      if (val == null) continue;
+      var ym2 = monthCols[mc];
+      var hasWorks = st.works.some(function (w) { return w.emp === emp.id && w.y === ym2.y && w.m === ym2.m; });
+      var hasExtra = st.extras.some(function (e) { return e.emp === emp.id && e.y === ym2.y && e.m === ym2.m; });
+      if (hasWorks || hasExtra) continue;
+      st.extras.push({ id: C.nextId(st), emp: emp.id, y: ym2.y, m: ym2.m, name: 'ДОПЫ (' + C.monthLabel(ym2.y, ym2.m, true) + ')', amount: val, group: 'dopy' });
+    }
+  }
+  return report;
+}
+
+/* ------------------ импорт справочника ------------------ */
+
+function importCatalogSheet(st, sheet) {
+  var report = { kind: 'catalog', sheet: sheet.name, added: 0, warnings: [] };
+  var rows = sheet.rows;
+  if (!rows.length) { report.warnings.push('лист пустой'); return report; }
+  var hdr = findHeader(rows, ['наименован']);
+  if (!hdr) { report.warnings.push('колонка «Наименование» не найдена'); return report; }
+  var hr = rows[hdr.r];
+  var iName = null, iNCH = null, iSKS = null, iQty = null, iSkip = null;
+  for (var c = 0; c < hr.length; c++) {
+    var hh = hr[c] != null ? String(hr[c]).toLowerCase().replace(/ё/g, 'е').trim() : '';
+    if (!hh) continue;
+    if (iName == null && hh.indexOf('наименован') >= 0) iName = c;
+    else if (iNCH == null && hh === 'нч') iNCH = c;
+    else if (iSKS == null && hh === 'скс') iSKS = c;
+    else if (iQty == null && hh.indexOf('кол') >= 0) iQty = c;
+    else if (iSkip == null && (hh.indexOf('не счит') >= 0 || hh.indexOf('пропуск') >= 0)) iSkip = c;
+  }
+  if (iName == null) { report.warnings.push('колонка «Наименование» не найдена'); return report; }
+
+  for (var r = hdr.r + 1; r < rows.length; r++) {
+    var line = rows[r] || [];
+    var name = line[iName];
+    if (name == null || !String(name).trim()) continue;
+    if (/итого|справочник/i.test(String(name))) continue;
+    var nch = iNCH != null ? num(line[iNCH]) : null;
+    var sks = iSKS != null ? num(line[iSKS]) : null;
+    var skip = iSkip != null && /да|true|1/i.test(String(line[iSkip] || ''));
+    var dup = (st.catalog || []).some(function (t) {
+      return String(t.name).toLowerCase().replace(/ё/g, 'е') === String(name).trim().toLowerCase().replace(/ё/g, 'е');
+    });
+    if (dup) continue;
+    if (nch == null && sks == null && !skip) continue;
+    st.catalog.push({
+      id: 'c' + (1000 + (st.catalog ? st.catalog.length : 0)),
+      name: String(name).trim(), nch: nch, sks: sks,
+      qty: iQty != null ? (num(line[iQty]) || 1) : 1, skip: skip, src: 'импорт'
+    });
+    report.added++;
+  }
+  return report;
+}
+
+/* ------------------ диспетчер ------------------ */
+
+function importWorkbook(st, book) {
+  var reports = [];
+  // Сначала персональные листы (работы + ГСМ + доп. смены) и справочник,
+  // потом общая таблица (месяцы без данных получают «ДОПЫ (...)» итоговой суммой).
+  var personSheets = [], commonSheets = [], catalogSheets = [];
+  book.sheets.forEach(function (sheet) {
+    var flat = (sheet.rows.slice(0, 10).map(function (r) { return (r || []).join(' ').toLowerCase(); }).join(' ') || '').replace(/ё/g, 'е');
+    var isCommon = flat.indexOf('локаци') >= 0 && (flat.indexOf('имя') >= 0 || flat.indexOf('фио') >= 0);
+    var isPerson = flat.indexOf('доп работы') >= 0 || flat.indexOf('доп. работы') >= 0 || flat.indexOf('допработ') >= 0;
+    var isCatalog = flat.indexOf('справочник типовых') >= 0 && flat.indexOf('наименован') >= 0;
+    if (isPerson) personSheets.push(sheet);
+    else if (isCatalog) catalogSheets.push(sheet);
+    else if (isCommon) commonSheets.push(sheet);
+  });
+  personSheets.forEach(function (sheet) { reports.push(importPersonSheet(st, sheet, null)); });
+  catalogSheets.forEach(function (sheet) { reports.push(importCatalogSheet(st, sheet)); });
+  commonSheets.forEach(function (sheet) { reports.push(importCommonSheet(st, sheet)); });
+  return reports;
+}
+
+return {
+  parseYM: parseYM, matchEmp: matchEmp,
+  importPersonSheet: importPersonSheet, importCommonSheet: importCommonSheet,
+  importCatalogSheet: importCatalogSheet,
+  importWorkbook: importWorkbook
+};
+});
+
+</script>
+
+<script>
+/**
+ * zp_ui.js — контроллер интерфейса (DOM).
+ * Встраивается после zp_core.js, zp_xlsx.js, zp_import.js.
+ * this глобальный: window/UI.
+ */
+(function (global) {
+'use strict';
+
+var C = global.ZPCore, X = global.ZPXlsx, I = global.ZPImport;
+
+/* ---------- утилиты DOM ---------- */
+
+function h(tag, attrs, kids) {
+  var el = document.createElement(tag);
+  if (attrs) {
+    for (var k in attrs) {
+      if (k === 'class') el.className = attrs[k];
+      else if (k === 'text') el.textContent = attrs[k];
+      else if (k === 'html') el.innerHTML = attrs[k];
+      else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), attrs[k]);
+      else if (k === 'value') el.value = attrs[k];
+      else if (attrs[k] === true) el.setAttribute(k, '');
+      else if (attrs[k] !== false && attrs[k] != null) el.setAttribute(k, attrs[k]);
+    }
+  }
+  (kids || []).forEach(function (kid) {
+    if (kid == null) return;
+    el.appendChild(typeof kid === 'string' ? document.createTextNode(kid) : kid);
+  });
+  return el;
+}
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+
+/* ---------- состояние ---------- */
+
+var LS_KEY = 'zp-app-v1';
+var state = null;
+var dirty = false;
+
+function defaultOrDemo() {
+  var saved = localStorage.getItem(LS_KEY);
+  if (saved) {
+    try {
+      var st = JSON.parse(saved);
+      if (st && st.emps && st.settings) return st;
+    } catch (e) { /* пересоздаём */ }
+  }
+  // первый запуск: демо-данные по скриншотам пользователя (можно очистить одной кнопкой)
+  var st2 = C.demoState();
+  st2.ui.month = 9; st2.ui.year = 2026;
+  st2.ui.tab = 'svod'; st2.ui.emp = null;
+  return st2;
+}
+
+function save() {
+  state.seq = state.seq || 1000;
+  state.ui.tab = ui.tab;
+  state.ui.emp = ui.emp;
+  state.ui.month = ui.month;
+  state.ui.year = ui.year;
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+    dirty = false;
+  } catch (e) {
+    toast('Не удалось сохранить в localStorage (превышен размер?) — экспортируйте данные в .xlsx');
+  }
+}
+var saveTimer = null;
+function saveSoon() {
+  dirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 400);
+}
+
+function toast(msg, ms) {
+  var t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { t.classList.remove('show'); }, ms || 2600);
+}
+
+/* ---------- ui-память (вкладки и пр.), не в state.ui ---------- */
+
+var ui = {
+  tab: 'svod',
+  emp: null,
+  month: 9,
+  year: 2026,
+  search: '',
+  editEmpId: null,     // редактирование карточки сотрудника
+  editWorkId: null,
+  justFilled: null     // последняя заполненная ячейка (для Tab)
+};
+
+/* ---------- ставки сотрудника ---------- */
+
+function empRates(emp) { return C.ratesFor(state, emp); }
+
+/* ================= РЕНДЕР ================= */
+
+function render() {
+  // вкладки
+  var tabs = [
+    ['svod', 'Сводка'],
+    ['common', 'Общая таблица'],
+    ['emp', 'Сотрудники'],
+    ['cat', 'Справочник']
+  ];
+  if (ui.emp) tabs.splice(1, 0, ['person', '▸ ' + shortName(empById(ui.emp).fio)]);
+  var nav = $('#tabs');
+  nav.innerHTML = '';
+  tabs.forEach(function (t) {
+    nav.appendChild(h('button', {
+      class: ui.tab === t[0] ? 'on' : '',
+      text: t[1],
+      onclick: function () { ui.tab = t[0]; render(); saveSoon(); }
+    }));
+  });
+  refreshDatalist();
+
+  // заголовок месяца
+  var mSel = $('[data-act="m-sel"]');
+  if (mSel.options.length !== 12) {
+    mSel.innerHTML = '';
+    C.MONTHS.forEach(function (m, i) { mSel.appendChild(h('option', { value: i, text: m })); });
+  }
+  mSel.value = String(ui.month);
+  $('[data-act="m-year"]').value = ui.year;
+
+  var main = $('#main');
+  main.innerHTML = '';
+  var frag = document.createDocumentFragment();
+
+  if (ui.tab === 'svod') frag.appendChild(viewSvod());
+  else if (ui.tab === 'common') frag.appendChild(viewCommon());
+  else if (ui.tab === 'emp') frag.appendChild(viewEmps());
+  else if (ui.tab === 'person') frag.appendChild(viewPerson());
+  else if (ui.tab === 'cat') frag.appendChild(viewCatalog());
+  main.appendChild(frag);
+}
+
+function empById(id) { return C.byId(state.emps, id); }
+
+/* ================= СПРАВОЧНИК ================= */
+
+function viewCatalog() {
+  var card = h('div', { class: 'card' });
+  card.appendChild(h('h2', null, ['Справочник типовых работ']));
+  card.appendChild(h('p', { class: 'sub', text: 'записывайте проект один раз с его НЧ/СКС — потом он выбирается в допах через поиск или выпадающий список' }));
+
+  var search = h('input', { class: 'in', placeholder: 'Поиск: например, коммутатор', value: ui.catSearch || '', oninput: function () { ui.catSearch = this.value; fill(); } });
+  var listWrap = h('div', { style: 'margin-top:10px' });
+
+  function fill() {
+    listWrap.innerHTML = '';
+    var q = (ui.catSearch || '').trim();
+    var items = q ? C.searchCatalog(state, q) : (state.catalog || []).slice();
+    if (!items.length) {
+      listWrap.appendChild(h('div', { class: 'empty', text: q ? 'Ничего не нашлось — можно добавить ниже' : 'Справочник пуст' }));
+    } else {
+      var rows = [h('tr', null, [
+        h('th', { text: 'Наименование' }), h('th', { class: 'num', text: 'НЧ' }),
+        h('th', { class: 'num', text: 'СКС' }), h('th', { class: 'num', text: 'Сумма (650/900)' }), h('th')
+      ])];
+      items.forEach(function (t) {
+        var sum = (t.skip || (t.nch == null && t.sks == null)) ? null : ((t.nch || 0) * 650 + (t.sks || 0) * 900);
+        var tr = h('tr', { class: t.skip ? 'pink' : 'hl' }, [
+          h('td', { text: t.name || '' }),
+          h('td', { class: 'num', text: t.nch != null ? String(t.nch) : '' }),
+          h('td', { class: 'num', text: t.sks != null ? String(t.sks) : '' }),
+          h('td', { class: 'num', text: sum != null ? C.fmtMoney(sum) : '—' }),
+          h('td', null, [
+            h('button', { class: 'btn sm', title: 'Добавить в работы текущего сотрудника', onclick: function () { addFromCatalog(t); }, text: '→ в работы' }),
+            ' ',
+            h('button', { class: 'btn sm', title: 'Изменить', onclick: function () { editCatalogItem(t); }, text: '✎' }),
+            ' ',
+            h('button', { class: 'btn sm danger', onclick: function () { removeCatalogItem(t); }, text: '✕' })
+          ])
+        ]);
+        rows.push(tr);
+      });
+      listWrap.appendChild(h('div', { class: 'tw' }, [h('table', { class: 'grid', style: 'min-width:520px' }, rows)]));
+    }
+    // счётчик
+    var total = (state.catalog || []).length;
+    listWrap.appendChild(h('p', { class: 'hint', style: 'margin:8px 2px', text: 'Всего в справочнике: ' + total + '. Подсказки появляются при вводе наименования в работах; новые работы с НЧ/СКС автоматически попадают сюда.' }));
+  }
+
+  card.appendChild(search);
+  card.appendChild(listWrap);
+  fill();
+
+  // форма добавления
+  var fName = h('input', { class: 'in', placeholder: 'Замена коммутатора' });
+  var fNCH = h('input', { class: 'in', type: 'number', step: '0.25', placeholder: '1' });
+  var fSKS = h('input', { class: 'in', type: 'number', step: '0.5', placeholder: '1' });
+  var addBtn = h('button', {
+    class: 'btn primary',
+    text: '+ Добавить в справочник',
+    onclick: function () {
+      var name = fName.value.trim();
+      if (!name) { fName.classList.add('bad'); fName.focus(); return; }
+      var dup = (state.catalog || []).some(function (t) {
+        return String(t.name).toLowerCase().replace(/ё/g, 'е') === name.toLowerCase().replace(/ё/g, 'е');
+      });
+      if (dup) { toast('«' + name + '» уже есть в справочнике'); return; }
+      state.catalog.push({
+        id: 'c' + (1000 + state.catalog.length), name: name,
+        nch: C.parseNum(fNCH.value), sks: C.parseNum(fSKS.value), qty: 1, skip: false, src: 'вручную'
+      });
+      fName.value = fNCH.value = fSKS.value = '';
+      saveSoon();
+      fill();
+      toast('Добавлено в справочник');
+    }
+  });
+  var formRow = h('div', { class: 'btnrow', style: 'align-items:flex-end;flex-wrap:wrap;margin-top:10px' });
+  var mk = function (label, el) {
+    var w = h('div', null, [h('label', { class: 'f', text: label }), el]);
+    w.style.minWidth = label === 'Наименование' ? '280px' : '110px';
+    w.style.flex = label === 'Наименование' ? '1 1 280px' : '0 0 auto';
+    return w;
+  };
+  formRow.appendChild(mk('Наименование', fName));
+  formRow.appendChild(mk('НЧ', fNCH));
+  formRow.appendChild(mk('СКС', fSKS));
+  formRow.appendChild(h('div', null, [addBtn]));
+  card.appendChild(formRow);
+  return card;
+}
+
+function removeCatalogItem(t) {
+  state.catalog = (state.catalog || []).filter(function (x) { return x.id !== t.id; });
+  saveSoon();
+  render();
+}
+function editCatalogItem(t) {
+  var fName = h('input', { class: 'in', value: t.name || '' });
+  var fNCH = h('input', { class: 'in', type: 'number', step: '0.25', value: t.nch != null ? t.nch : '' });
+  var fSKS = h('input', { class: 'in', type: 'number', step: '0.5', value: t.sks != null ? t.sks : '' });
+  var fSkip = h('input', { type: 'checkbox', checked: !!t.skip });
+  function fld(l, el) {
+    var d = h('div', { class: 'field' });
+    d.appendChild(h('label', { class: 'f', text: l }));
+    d.appendChild(el);
+    return d;
+  }
+  var g = h('div', { class: 'fgrid3' });
+  g.appendChild(fld('Наименование', fName));
+  g.appendChild(fld('НЧ', fNCH));
+  g.appendChild(fld('СКС', fSKS));
+  openModal(h('div', null, [
+    h('h3', { text: 'Изменить работу справочника' }),
+    g,
+    fld('Не считать (розовая)', fSkip),
+    h('div', { class: 'mfoot' }, [
+      h('button', { class: 'btn', onclick: closeModal, text: 'Отмена' }),
+      h('button', {
+        class: 'btn primary', text: 'Сохранить',
+        onclick: function () {
+          if (!fName.value.trim()) { fName.classList.add('bad'); fName.focus(); return; }
+          t.name = fName.value.trim();
+          t.nch = C.parseNum(fNCH.value);
+          t.sks = C.parseNum(fSKS.value);
+          t.skip = !!fSkip.checked;
+          saveSoon(); closeModal(); render();
+          toast('Справочник обновлён');
+        }
+      })
+    ])
+  ]));
+  fName.focus();
+}
+
+/** Добавить элемент справочника как работу текущего сотрудника (текущий месяц). */
+function addFromCatalog(t) {
+  if (!ui.emp) { openTabFirstEmp(); return; }
+  var w = {
+    id: C.nextId(state), emp: ui.emp, y: ui.year, m: ui.month,
+    sap: '', zno: '', qty: t.qty || 1,
+    desc: t.name, nch: t.nch != null ? +t.nch : null, sks: t.sks != null ? +t.sks : null,
+    skip: !!t.skip, note: '', fromCat: t.id
+  };
+  state.works.push(w);
+  saveSoon();
+  if (ui.tab !== 'person') { ui.tab = 'person'; }
+  render();
+  toast('«' + t.name + '» добавлено в работы (сумма пересчитана)');
+}
+
+function openTabFirstEmp() {
+  if (state.emps.length) { ui.emp = state.emps[0].id; ui.tab = 'person'; render(); }
+  else toast('Сначала добавьте сотрудника на вкладке «Сотрудники»');
+}
+
+/** Модалка выбора типовой работы из справочника (поиск + список + клик = добавить). */
+function pickFromCatalog() {
+  if (!ui.emp) { openTabFirstEmp(); return; }
+  var q = h('input', { class: 'in', placeholder: 'Поиск: коммутатор, ППР, касса…', oninput: function () { fill(this.value); } });
+  var wrap = h('div', { style: 'margin-top:10px; max-height:46vh; overflow:auto' });
+  var chosen = null;
+
+  function fill(query) {
+    wrap.innerHTML = '';
+    var items = C.searchCatalog(state, query || '');
+    if (!items.length) {
+      wrap.appendChild(h('div', { class: 'empty', text: 'Ничего не нашлось. Добавить можно на вкладке «Справочник».' }));
+      return;
+    }
+    items.forEach(function (t) {
+      var sum = (t.skip || (t.nch == null && t.sks == null)) ? null : ((t.nch || 0) * 650 + (t.sks || 0) * 900);
+      var row = h('div', {
+        class: 'catpick' + (chosen === t ? ' on' : ''),
+        style: 'display:flex;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin:6px 0;cursor:pointer;background:#fff',
+        onclick: function () {
+          chosen = t;
+          $all('.catpick', wrap).forEach(function (el) { el.style.background = '#fff'; el.classList.remove('on'); });
+          row.style.background = '#eff6ff';
+          okBtn.disabled = false;
+        }
+      }, [
+        h('div', { style: 'flex:1', html: '<b>' + escHtml(t.name) + '</b>' +
+          '<div style="color:var(--muted);font-size:12px">НЧ ' + (t.nch != null ? t.nch : '—') + ' · СКС ' + (t.sks != null ? t.sks : '—') +
+          (sum != null ? ' · ' + C.fmtMoney(sum) + ' ₽' : ' · не считается') + '</div>' })
+      ]);
+      wrap.appendChild(row);
+    });
+  }
+
+  var okBtn = h('button', {
+    class: 'btn primary', disabled: true, text: 'Добавить в работы',
+    onclick: function () {
+      if (!chosen) return;
+      addFromCatalog(chosen);
+      closeModal();
+    }
+  });
+
+  var body = h('div');
+  body.appendChild(h('h3', { text: 'Типовые работы — ' + shortName(empById(ui.emp).fio) + ', ' + C.MONTHS[ui.month].toLowerCase() }));
+  body.appendChild(q);
+  body.appendChild(wrap);
+  body.appendChild(h('div', { class: 'mfoot' }, [
+    h('button', { class: 'btn', onclick: function () { ui.tab = 'cat'; closeModal(); render(); }, text: 'Открыть справочник' }),
+    h('button', { class: 'btn', onclick: closeModal, text: 'Отмена' }),
+    okBtn
+  ]));
+  openModal(body);
+  fill('');
+  q.focus();
+}
+
+/* ---------- datalist подсказок для поля описания ---------- */
+
+var DATALIST_ID = 'zp-catalog-list';
+
+function refreshDatalist() {
+  var dl = document.getElementById(DATALIST_ID);
+  if (!dl) {
+    dl = h('datalist', { id: DATALIST_ID });
+    document.body.appendChild(dl);
+  }
+  dl.innerHTML = '';
+  (state.catalog || []).forEach(function (t) {
+    dl.appendChild(h('option', { value: t.name }));
+  });
+}
+
+function shortName(fio) {
+  var p = String(fio || '').trim().split(/\s+/);
+  if (p.length === 1) return p[0];
+  return p[0] + ' ' + p.slice(1).map(function (x) { return x.charAt(0) + '.'; }).join('');
+}
+
+/* ---------- Сводка ---------- */
+
+function viewSvod() {
+  var all = C.calcAll(state, ui.year, ui.month);
+  var pct = +state.settings.taxPct || 0;
+  var div = 1 - pct / 100;
+  var calc = all.oklad && all.itogo ? (all.itogo / div) : 0;
+
+  var card = h('div', { class: 'card' });
+  card.appendChild(h('h2', null, ['Сводка за ', C.MONTHS[ui.month], ' ', String(ui.year)]));
+  card.appendChild(h('p', { class: 'sub', text: 'оклад + доп.работы = общее; зелёное — ИТОГО + ' + pct + '% (деление на ' + C.fmtF(div) + ')' }));
+
+  var rows = [h('tr', null, [
+    h('th', { text: '№' }), h('th', { text: 'Сотрудник' }), h('th', { text: 'Локация' }),
+    h('th', { class: 'num', text: 'оклад' }), h('th', { class: 'num', text: 'доп.работы' }), h('th', { class: 'num', text: 'общее' })
+  ])];
+
+  all.list.forEach(function (c, i) {
+    var e = c.emp;
+    rows.push(h('tr', {
+      class: 'hl',
+      onclick: function () { openPerson(e.id); }
+    }, [
+      h('td', { class: 'ctr', text: String(i + 1) }),
+      h('td', { text: e.fio || '' }),
+      h('td', { text: e.loc || '' }),
+      h('td', { class: 'num', text: e.oklad != null ? C.fmtMoney(e.oklad) : '—' }),
+      h('td', { class: 'num', text: c.hasData ? C.fmtMoney(c.itogoDopy) : '' }),
+      h('td', { class: 'num', text: c.hasData ? C.fmtMoney(c.oklad + c.itogoDopy) : '' })
+    ]));
+  });
+
+  if (state.emps.length) {
+    rows.push(h('tr', { class: 'total' }, [
+      h('td'), h('td', { text: 'ИТОГО' }), h('td'),
+      h('td', { class: 'num', text: C.fmtMoney(all.oklad) }),
+      h('td', { class: 'num', text: C.fmtMoney(all.dopy) }),
+      h('td', { class: 'num', text: C.fmtMoney(all.itogo) })
+    ]));
+    rows.push(h('tr', { class: 'grand' }, [
+      h('td'), h('td', { text: 'ИТОГО + ' + pct + '%' }), h('td'), h('td'), h('td'),
+      h('td', { class: 'num', text: C.fmtMoney(all.grossTotal) })
+    ]));
+  }
+
+  var tbl = h('table', { class: 'grid' }, rows);
+  card.appendChild(h('div', { class: 'tw' }, [tbl]));
+  card.appendChild(h('div', { class: 'btnrow noprint' }, [
+    h('button', { class: 'btn primary', onclick: doExport, text: '⬇ Excel за месяц' }),
+    h('span', { class: 'hint', text: 'клик по строке — карточка сотрудника' })
+  ]));
+  return card;
+}
+
+/* ---------- Общая таблица (как у пользователя: локация/Имя/телефон/оформление/ЗП + месяцы) ---------- */
+
+function viewCommon() {
+  var months = C.monthsWithData(state, true);
+  var card = h('div', { class: 'card' });
+  card.appendChild(h('h2', null, ['Общая таблица']));
+  card.appendChild(h('p', { class: 'sub', text: 'суммы допов по месяцам; столбец «Итого» — за всё время' }));
+
+  var headRow = [
+    h('th', { text: 'локация' }), h('th', { text: 'Имя' }), h('th', { text: 'телефон' }),
+    h('th', { text: 'оформление' }), h('th', { text: 'ЗП' })
+  ];
+  months.forEach(function (p) {
+    headRow.push(h('th', { class: 'num', text: C.monthLabel(p.y, p.m, false) + ' ' + String(p.y).slice(2) }));
+  });
+  headRow.push(h('th', { class: 'num', text: 'ИТОГО' }));
+
+  var rows = [h('tr', null, headRow)];
+  state.emps.forEach(function (e) {
+    var cells = [
+      h('td', { text: e.loc || '' }),
+      h('td', { class: 'hl', onclick: function () { openPerson(e.id); }, text: e.fio || '' }),
+      h('td', { text: e.phone || '' }),
+      h('td', { text: e.employment || '' }),
+      h('td', { text: e.terms || '' })
+    ];
+    var summa = 0;
+    months.forEach(function (p) {
+      var c = C.calcMonth(state, e.id, p.y, p.m);
+      summa += c.itogoDopy;
+      cells.push(h('td', { class: 'num', text: c.hasData ? C.fmtMoney(c.itogoDopy) : '' }));
+    });
+    cells.push(h('td', { class: 'num', text: summa ? C.fmtMoney(summa) : '' }));
+    rows.push(h('tr', null, cells));
+  });
+
+  // ИТОГО
+  var totCells = [h('td'), h('td', { text: 'ИТОГО', style: '' }), h('td'), h('td'), h('td')];
+  var totSum = 0;
+  months.forEach(function (p) {
+    var s = 0;
+    state.emps.forEach(function (e) { s += C.calcMonth(state, e.id, p.y, p.m).itogoDopy; });
+    totSum += s;
+    totCells.push(h('td', { class: 'num', text: C.fmtMoney(s) }));
+  });
+  totCells.push(h('td', { class: 'num', text: C.fmtMoney(totSum) }));
+  if (state.emps.length) rows.push(h('tr', { class: 'total' }, totCells));
+
+  card.appendChild(h('div', { class: 'tw' }, [h('table', { class: 'grid' }, rows)]));
+  return card;
+}
+
+/* ---------- Список сотрудников ---------- */
+
+function viewEmps() {
+  var card = h('div', { class: 'card' });
+  card.appendChild(h('h2', null, ['Сотрудники']));
+  card.appendChild(h('p', { class: 'sub', text: 'оклад — из него «доп.работы» на карточке; ставки НЧ/СКС можно задать индивидуально' }));
+
+  var head = h('tr', null, [
+    h('th', { text: '№' }), h('th', { text: 'ФИО' }), h('th', { text: 'Локация' }),
+    h('th', { class: 'num', text: 'Оклад' }), h('th', { class: 'num', text: 'НЧ ₽' }), h('th', { class: 'num', text: 'СКС ₽' }),
+    h('th', { text: 'Оформление' }), h('th')
+  ]);
+  var rows = [head];
+  state.emps.forEach(function (e, i) {
+    var rates = empRates(e);
+    rows.push(h('tr', { class: 'hl' }, [
+      h('td', { class: 'ctr', text: String(i + 1) }),
+      h('td', { onclick: function () { openPerson(e.id); }, text: e.fio || '' }),
+      h('td', { text: e.loc || '' }),
+      h('td', { class: 'num', text: e.oklad != null ? C.fmtMoney(e.oklad) : '—' }),
+      h('td', { class: 'num', text: C.fmtMoney(rates.nch) }),
+      h('td', { class: 'num', text: C.fmtMoney(rates.sks) }),
+      h('td', { text: e.employment || '' }),
+      h('td', null, [
+        h('button', { class: 'btn sm', onclick: function (ev) { ev.stopPropagation(); editEmp(e.id); }, text: '✎' }),
+        ' ',
+        h('button', { class: 'btn sm', onclick: function (ev) { ev.stopPropagation(); openPerson(e.id); }, text: '→' }),
+        ' ',
+        h('button', { class: 'btn sm danger', onclick: function (ev) { ev.stopPropagation(); removeEmp(e.id); }, text: '✕' })
+      ])
+    ]));
+  });
+  card.appendChild(h('div', { class: 'tw' }, [h('table', { class: 'grid' }, rows)]));
+  card.appendChild(h('div', { class: 'btnrow' }, [
+    h('button', { class: 'btn primary', onclick: function () { editEmp(null); }, text: '+ Сотрудник' }),
+    h('button', { class: 'btn', onclick: settingsDlg, text: '⚙ Ставки и налог' }),
+    h('button', { class: 'btn', onclick: helpDlg, text: '? Справка' })
+  ]));
+  return card;
+}
+
+/* ---------- Карточка человека (файлик) ---------- */
+
+function openPerson(id) {
+  ui.emp = id;
+  ui.tab = 'person';
+  render();
+  saveSoon();
+}
+
+function viewPerson() {
+  var emp = empById(ui.emp);
+  if (!emp) { ui.tab = 'svod'; return viewSvod(); }
+  var calc = C.calcMonth(state, emp.id, ui.year, ui.month);
+  var rates = calc.rates;
+  var pct = +state.settings.taxPct || 0;
+  var div = 1 - pct / 100;
+  var lN = emp.labelNCH || state.settings.labelNCH || 'НЧ';
+  var lS = emp.labelSKS || state.settings.labelSKS || 'СКС';
+
+  var card = h('div', { class: 'card' });
+
+  // шапка
+  var head = h('div', { class: 'pers-head' });
+  var who = h('div', { class: 'who' });
+  who.appendChild(h('b', { text: emp.fio || '(без имени)' }));
+  who.appendChild(h('div', { class: 'meta', text: [emp.loc, emp.employment, emp.phone].filter(Boolean).join(' · ') || ' ' }));
+  head.appendChild(who);
+  head.appendChild(h('div', { class: 'noprint', style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
+    h('button', { class: 'btn sm', onclick: function () { editEmp(emp.id); }, text: '✎ Изменить' }),
+    h('button', { class: 'btn sm', onclick: function () { ui.tab = 'emp'; render(); }, text: '← к списку' })
+  ]));
+  card.appendChild(head);
+  if (emp.terms) card.appendChild(h('p', { class: 'thead-note', text: 'ЗП: ' + emp.terms }));
+
+  // свод-блоки
+  var kv = h('div', { class: 'kv' });
+  kv.appendChild(kvBox('oklad', 'Оклад', emp.oklad != null ? C.fmtMoney(emp.oklad) : '—'));
+  kv.appendChild(kvBox('works', 'Работы (' + calc.counted + ')', C.fmtMoney(calc.wsum)));
+  kv.appendChild(kvBox('extras', 'Доплаты', calc.dopyExtra ? C.fmtMoney(calc.dopyExtra) : '—'));
+  if (calc.plus) kv.appendChild(kvBox('plus', '+' + pct + '% блок', C.fmtMoney(calc.plus), 'mid'));
+  kv.appendChild(kvBox('dopy', 'ДОПЫ', C.fmtMoney(calc.dopy), 'sumdop'));
+  kv.appendChild(kvBox('itogo_dopy', 'ИТОГО ДОПЫ', C.fmtMoney(calc.itogoDopy), 'sumdop'));
+  kv.appendChild(kvBox('itogo', 'ИТОГО', C.fmtMoney(calc.itogo)));
+  kv.appendChild(kvBox('gross', 'ИТОГО + ' + pct + '%', C.fmtMoney(calc.grossR), 'hl'));
+  card.appendChild(kv);
+
+  card.appendChild(h('div', { class: 'rates' }, [
+    h('span', { class: 'rt', html: lN + ': <b>' + C.fmtMoney(rates.nch) + ' ₽</b>' }),
+    h('span', { class: 'rt', html: lS + ': <b>' + C.fmtMoney(rates.sks) + ' ₽</b>' }),
+    h('span', { class: 'hint', text: 'строка = ' + lN + '×' + C.fmtMoney(rates.nch) + ' + ' + lS + '×' + C.fmtMoney(rates.sks) + '. Розовые строки не считаются.' })
+  ]));
+
+  // таблица работ
+  var rows = [h('tr', null, [
+    h('th', { text: '№' }), h('th', { text: 'SAP/№ маг' }), h('th', { text: 'ЗНО' }),
+    h('th', { class: 'num', text: 'Кол-во' }), h('th', { text: 'Наименование работ' }),
+    h('th', { class: 'num', text: lN }), h('th', { class: 'num', text: lS }),
+    h('th', { class: 'num', text: 'СУММА' }), h('th', { class: 'ctr', text: 'пропуск' }), h('th')
+  ])];
+
+  var num = 0;
+  calc.rows.forEach(function (rw) {
+    num++;
+    var w = rw.w;
+    var tr = h('tr', { class: w.skip ? 'pink' : '' });
+    tr.appendChild(h('td', { class: 'ctr', text: String(num) }));
+    tr.appendChild(tdInput('text', w, 'sap', 'w', w.id));
+    tr.appendChild(tdInput('text', w, 'zno', 'w', w.id));
+    tr.appendChild(tdInput('n', w, 'qty', 'w', w.id));
+    tr.appendChild(tdWorkDesc(w));
+    tr.appendChild(tdInput('ns', w, 'nch', 'w', w.id, { step: '0.25' }));
+    tr.appendChild(tdInput('ns', w, 'sks', 'w', w.id, { step: '0.5' }));
+    tr.appendChild(h('td', { class: 'num', text: w.skip ? '' : C.fmtMoney(rw.sum) }));
+    tr.appendChild(h('td', { class: 'ctr' }, [h('input', { type: 'checkbox', class: 'skipcb', checked: !!w.skip, onchange: function () { w.skip = this.checked; afterChange(); } })]));
+    tr.appendChild(h('td', null, [h('button', { class: 'x', title: 'Удалить строку', onclick: function () { removeWork(w.id); }, text: '✕' })]));
+    rows.push(tr);
+  });
+
+  // доплаты-строки (ГСМ и прочее) — «обычные» доплаты
+  calc.extraRows.filter(function (e) { return e.group !== 'plus'; }).forEach(function (e) {
+    var tr = h('tr', { class: '' });
+    tr.appendChild(h('td'));
+    tr.appendChild(h('td', { colspan: '4', text: e.name || 'Доплата' }));
+    tr.appendChild(h('td', { class: 'num' }));
+    tr.appendChild(h('td', { class: 'num' }));
+    tr.appendChild(tdInput('n', e, 'amount', 'e', e.id));
+    tr.appendChild(h('td', { class: 'ctr' }));
+    tr.appendChild(h('td', null, [h('button', { class: 'x', title: 'Удалить', onclick: function () { removeExtra(e.id); }, text: '✕' })]));
+    rows.push(tr);
+  });
+
+  // ИТОГО
+  if (calc.rows.length || calc.extraRows.length) {
+    rows.push(h('tr', { class: 'total' }, [
+      h('td'), h('td'), h('td'), h('td'), h('td'), h('td'), h('td'),
+      h('td', { style: 'text-align:right;font-weight:700', text: 'ИТОГО' }),
+      h('td', { class: 'num', text: C.fmtMoney(calc.dopy) }), h('td'), h('td')
+    ]));
+  }
+
+  var tbl = h('table', { class: 'grid' }, rows);
+  card.appendChild(h('div', { class: 'tw' }, [tbl]));
+
+  // плюс-доплаты (ДОП.СМЕНА и т.п.)
+  var pluses = calc.extraRows.filter(function (e) { return e.group === 'plus'; });
+  var plusCard = h('div', { class: 'card' });
+  plusCard.appendChild(h('h2', null, ['Доплаты поверх', h('span', { class: 'chip', text: ' входят в «ИТОГО ДОПЫ» после ДОПЫ' })]));
+  var prows = [h('tr', null, [h('th', { text: 'Название' }), h('th', { class: 'num', text: 'Сумма' }), h('th')])];
+  pluses.forEach(function (e) {
+    prows.push(h('tr', null, [
+      tdInput('text', e, 'name', 'e', e.id, { wide: true }),
+      tdInput('n', e, 'amount', 'e', e.id),
+      h('td', null, [h('button', { class: 'x', onclick: function () { removeExtra(e.id); }, text: '✕' })])
+    ]));
+  });
+  if (pluses.length) {
+    prows.push(h('tr', { class: 'total' }, [
+      h('td', { text: 'ИТОГО блок +' + pct + '%' }), h('td', { class: 'num', text: C.fmtMoney(calc.plus) }), h('td')
+    ]));
+  }
+  plusCard.appendChild(h('div', { class: 'tw' }, [h('table', { class: 'grid', style: 'min-width:420px' }, prows)]));
+  plusCard.appendChild(h('div', { class: 'btnrow' }, [
+    h('button', { class: 'btn', onclick: function () { addExtra(emp.id, 'plus'); }, text: '+ Доплата (напр. ДОП.СМЕНА)' })
+  ]));
+
+  var out = h('div');
+  out.appendChild(card);
+  out.appendChild(plusCard);
+
+  var actions = h('div', { class: 'btnrow noprint', style: 'margin-top:4px' }, [
+    h('button', { class: 'btn primary', onclick: function () { addWork(ui.emp); }, text: '+ Работа' }),
+    h('button', { class: 'btn', onclick: pickFromCatalog, text: '⊞ Из справочника' }),
+    h('button', { class: 'btn', onclick: function () { addExtra(ui.emp, 'dopy'); }, text: '+ Доплата (ГСМ)' }),
+    h('button', { class: 'btn', onclick: addSampleWorks, text: 'Добавить пример' }),
+    h('button', { class: 'btn primary', onclick: doExport, text: '⬇ Excel' })
+  ]);
+  card.appendChild(actions);
+
+  return out;
+}
+
+function kvBox(key, title, val, cls) {
+  return h('div', { class: 'box' + (cls ? ' ' + cls : ''), 'data-k': key }, [
+    h('div', { class: 't', text: title }),
+    h('div', { class: 'v', text: val || '0' })
+  ]);
+}
+
+/**
+ * Поле «Наименование работ» с подсказками из справочника (datalist).
+ * При вводе/выборе названия: если оно есть в справочнике — авторекомендация НЧ/СКС
+ * (подставляется только когда соответствующее поле пустое или совпадает с прежним значением справочника).
+ * После ввода — работа попадает в справочник (learnFromWork при onchange).
+ */
+function tdWorkDesc(w) {
+  var input = h('input', {
+    class: 'in',
+    list: DATALIST_ID,
+    placeholder: 'Начните писать или выберите из списка',
+    value: w.desc || '',
+    style: 'min-width:260px',
+    oninput: function () {
+      w.desc = this.value;
+      // живая рекомендация из справочника
+      var t = findCatalogByName(this.value);
+      if (t) {
+        var tr = this.closest('tr');
+        if (!tr) return;
+        var inputs = tr.querySelectorAll('input.in');
+        // порядок полей: 0 sap, 1 zno, 2 qty, 3 desc, 4 nch, 5 sks
+        var nchIn = inputs[4], sksIn = inputs[5];
+        var curNch = C.parseNum(nchIn.value), curSks = C.parseNum(sksIn.value);
+        if (t.nch != null && (curNch == null || curNch === t.nch)) {
+          w.nch = t.nch; nchIn.value = String(t.nch);
+        }
+        if (t.sks != null && (curSks == null || curSks === t.sks)) {
+          w.sks = t.sks; sksIn.value = String(t.sks);
+        }
+      }
+      afterChange();
+    },
+    onchange: function () {
+      learnFromWork(w);
+      afterChange();
+      saveSoon();
+    }
+  });
+  return h('td', null, [input]);
+}
+
+function findCatalogByName(name) {
+  var s = String(name || '').trim().toLowerCase().replace(/ё/g, 'е');
+  if (!s) return null;
+  var hits = (state.catalog || []).filter(function (t) {
+    return String(t.name || '').trim().toLowerCase().replace(/ё/g, 'е') === s;
+  });
+  return hits.length ? hits[0] : null;
+}
+
+/** Ячейка ввода, привязанная к полю объекта works/extras. */
+function tdInput(kind, obj, field, kindArr, id, opts) {  opts = opts || {};
+  var isNum = kind === 'n' || kind === 'ns';
+  var input = h('input', {
+    class: 'in' + (kind === 'n' ? '' : kind === 'ns' ? ' ns' : ''),
+    type: isNum ? 'number' : 'text',
+    value: obj[field] != null ? obj[field] : '',
+    step: opts.step || (kind === 'ns' ? '0.25' : undefined),
+    inputmode: isNum ? 'decimal' : undefined,
+    oninput: function () {
+      var v = this.value;
+      if (isNum) {
+        var n = C.parseNum(v);
+        obj[field] = (n == null && v !== '') ? obj[field] : (v === '' ? null : n);
+      } else {
+        obj[field] = v;
+      }
+      this.classList.toggle('bad', false);
+      afterChange();
+    },
+    onchange: function () { afterChange(); saveSoon(); }
+  });
+  if (opts.wide) input.style.minWidth = '260px';
+  var td = h('td', null, [input]);
+  return td;
+}
+
+function afterChange() {
+  // пересчитать и перерисовать «цифры», не трогая фокус
+  rerenderNumbers();
+  saveSoon();
+}
+
+/** Обновление только числовых ячеек (без полного ре-рендера, чтобы не терять фокус). */
+function rerenderNumbers() {
+  var emp = empById(ui.emp);
+  if (!emp || ui.tab !== 'person') return;
+  var calc = C.calcMonth(state, emp.id, ui.year, ui.month);
+  var pct = +state.settings.taxPct || 0;
+
+  // kv-блоки по data-k якорям
+  var vals = {
+    oklad: ['Оклад', emp.oklad != null ? C.fmtMoney(emp.oklad) : '—'],
+    works: ['Работы (' + calc.counted + ')', C.fmtMoney(calc.wsum)],
+    extras: ['Доплаты', calc.dopyExtra ? C.fmtMoney(calc.dopyExtra) : '—'],
+    plus: ['+' + pct + '% блок', C.fmtMoney(calc.plus)],
+    dopy: ['ДОПЫ', C.fmtMoney(calc.dopy)],
+    itogo_dopy: ['ИТОГО ДОПЫ', C.fmtMoney(calc.itogoDopy)],
+    itogo: ['ИТОГО', C.fmtMoney(calc.itogo)],
+    gross: ['ИТОГО + ' + pct + '%', C.fmtMoney(calc.grossR)]
+  };
+  $all('.kv .box[data-k]').forEach(function (b) {
+    var key = b.getAttribute('data-k');
+    if (!vals[key]) return;
+    var t = b.querySelector('.t'), v = b.querySelector('.v');
+    if (t) t.textContent = vals[key][0];
+    if (v) v.textContent = vals[key][1] || '0';
+  });
+
+  // СУММА в строках работ + сумма «обычных» доплат в их строках
+  var table = $('#main table.grid');
+  if (table) {
+    var rowEls = $all('tr', table);
+    var sumIdx = 7;      // колонка СУММА
+    var amtIdx = 7;      // у доплат-строк СУММА тоже 7-я
+    var workRows = 0, extraRows = 0;
+    // посчитать порядок: строки идут как в calc.rows, потом доплаты-строки
+    calc.rows.forEach(function (rw) { workRows++; });
+    calc.extraRows.filter(function (e) { return e.group !== 'plus'; }).forEach(function () { extraRows++; });
+
+    // пройти по DOM-строкам: заголовок(0), работы(1..), доплаты, ИТОГО
+    var wi = 0, ei = 0;
+    for (var ri = 1; ri < rowEls.length; ri++) {
+      var tr = rowEls[ri];
+      if (tr.querySelector('.skipcb') !== null || (tr.children.length === 10 && tr.querySelector('input'))) {
+        // строка работы (есть чекбокс пропуска)
+        if (wi < calc.rows.length) {
+          var rw = calc.rows[wi];
+          if (tr.children[sumIdx]) tr.children[sumIdx].textContent = rw.w.skip ? '' : C.fmtMoney(rw.sum);
+          wi++;
+          continue;
+        }
+      }
+      if (tr.children.length === 10 && !tr.querySelector('.skipcb') && tr.children[4] && tr.children[4].querySelector && false) {
+        // недостижимо; оставлено для симметрии
+      }
+      // строка «обычной» доплаты: 10 колонок, desc-колонка без input, сумма в 7-й
+      if (ei < extraRows && tr.children.length === 10 && !tr.querySelector('.skipcb') && !tr.querySelector('input[type=checkbox]') && tr.children[4] && !tr.children[4].querySelector('input')) {
+        var ex = calc.extraRows.filter(function (e) { return e.group !== 'plus'; })[ei];
+        if (tr.children[7]) tr.children[7].textContent = ex.amount != null ? C.fmtMoney(ex.amount) : '';
+        ei++;
+        continue;
+      }
+      if (tr.className === 'total' && tr.children[8]) {
+        tr.children[8].textContent = C.fmtMoney(calc.dopy);
+      }
+    }
+  }
+}
+
+/* ---------- CRUD ---------- */
+
+function addWork(empId, preset) {
+  var w = Object.assign({
+    id: C.nextId(state), emp: empId, y: ui.year, m: ui.month,
+    sap: '', zno: '', qty: 1, desc: '', nch: null, sks: null, skip: false, note: ''
+  }, preset || {});
+  state.works.push(w);
+  saveSoon();
+  render();
+  return w;
+}
+
+/** Пополнение справочника из новой работы (название + НЧ/СКС заданы). */
+function learnFromWork(w) {
+  if (!w) return;
+  if (C.catalogLearn(state, w)) {
+    refreshDatalist();
+  }
+}
+function removeWork(id) {
+  state.works = state.works.filter(function (w) { return w.id !== id; });
+  saveSoon();
+  render();
+}
+function addExtra(empId, group) {
+  var e = {
+    id: C.nextId(state), emp: empId, y: ui.year, m: ui.month,
+    name: group === 'plus' ? 'ДОП.СМЕНА' : 'ГСМ', amount: null, group: group || 'dopy'
+  };
+  state.extras.push(e);
+  saveSoon();
+  render();
+  return e;
+}
+function removeExtra(id) {
+  state.extras = state.extras.filter(function (e) { return e.id !== id; });
+  saveSoon();
+  render();
+}
+function removeEmp(id) {
+  var emp = empById(id);
+  if (!emp) return;
+  if (!confirm('Удалить «' + (emp.fio || 'сотрудника') + '» вместе с его работами и доплатами?')) return;
+  state.emps = state.emps.filter(function (e) { return e.id !== id; });
+  state.works = state.works.filter(function (w) { return w.emp !== id; });
+  state.extras = state.extras.filter(function (e) { return e.emp !== id; });
+  if (ui.emp === id) { ui.emp = null; ui.tab = 'emp'; }
+  saveSoon();
+  render();
+  toast('Сотрудник удалён');
+}
+function addSampleWorks() {
+  var empId = ui.emp;
+  var sw = C.sampleWorks();
+  sw.forEach(function (w) {
+    state.works.push(Object.assign({ id: C.nextId(state), emp: empId, y: ui.year, m: ui.month }, w));
+  });
+  var se = C.sampleExtras();
+  se.forEach(function (x) {
+    state.extras.push(Object.assign({ id: C.nextId(state), emp: empId, y: ui.year, m: ui.month }, x));
+  });
+  saveSoon();
+  render();
+  toast('Добавлены примеры работ и доплат');
+}
+
+/* ---------- модалки ---------- */
+
+function openModal(inner) {
+  var m = $('#modal');
+  $('#mbox').innerHTML = '';
+  $('#mbox').appendChild(h('button', { class: 'mclose', onclick: closeModal, text: '✕' }));
+  $('#mbox').appendChild(inner);
+  m.classList.add('show');
+}
+function closeModal() { $('#modal').classList.remove('show'); }
+
+/** Форма сотрудника. */
+function editEmp(id) {
+  var isNew = id == null;
+  var emp = isNew
+    ? { id: null, fio: '', loc: '', phone: '', employment: '', terms: '', oklad: null, rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: '' }
+    : Object.assign({}, empById(id));
+
+  var fio = h('input', { class: 'in', value: emp.fio || '', placeholder: 'Иванов Иван Иванович' });
+  var loc = h('input', { class: 'in', value: emp.loc || '', placeholder: 'Стерлитамак' });
+  var phone = h('input', { class: 'in', value: emp.phone || '', placeholder: '89... …' });
+  var empType = h('input', { class: 'in', value: emp.employment || '', placeholder: 'штат / ИП / самозанятый' });
+  var oklad = h('input', { class: 'in', type: 'number', value: emp.oklad != null ? emp.oklad : '', placeholder: '78000' });
+  var rateNCH = h('input', { class: 'in', type: 'number', value: emp.rateNCH != null ? emp.rateNCH : '', placeholder: state.settings.rateNCH });
+  var rateSKS = h('input', { class: 'in', type: 'number', value: emp.rateSKS != null ? emp.rateSKS : '', placeholder: state.settings.rateSKS });
+  var terms = h('textarea', { class: 'in', placeholder: '78000р. + 500р. связь' });
+  terms.value = emp.terms || '';
+  var labelNCH = h('input', { class: 'in', value: emp.labelNCH || '', placeholder: 'НЧ' });
+  var labelSKS = h('input', { class: 'in', value: emp.labelSKS || '', placeholder: 'СКС' });
+
+  function fld(label, el, hint) {
+    var d = h('div', { class: 'field' });
+    d.appendChild(h('label', { class: 'f', text: label }));
+    d.appendChild(el);
+    if (hint) d.appendChild(h('div', { class: 'hint', text: hint }));
+    return d;
+  }
+
+  var form = h('div');
+  form.appendChild(fld('ФИО', fio));
+  var g = h('div', { class: 'fgrid' });
+  g.appendChild(fld('Локация', loc));
+  g.appendChild(fld('Телефон', phone));
+  form.appendChild(g);
+  var g2 = h('div', { class: 'fgrid' });
+  g2.appendChild(fld('Оформление', empType));
+  g2.appendChild(fld('Оклад, ₽', oklad, 'используется в сводке и «ИТОГО»'));
+  form.appendChild(g2);
+  form.appendChild(fld('Условия ЗП (текст)', terms, 'виден в общей таблице в колонке «ЗП»'));
+  form.appendChild(h('div', { class: 'hint', text: 'Ставки за работу (можно оставить пустыми — берутся общие):' }));
+  var g3 = h('div', { class: 'fgrid3' });
+  g3.appendChild(fld('НЧ ₽/ед', rateNCH));
+  g3.appendChild(fld('СКС ₽/ед', rateSKS));
+  form.appendChild(g3);
+  var g4 = h('div', { class: 'fgrid' });
+  g4.appendChild(fld('Заголовок НЧ', labelNCH));
+  g4.appendChild(fld('Заголовок СКС', labelSKS));
+  form.appendChild(g4);
+
+  openModal(h('div', null, [
+    h('h3', { text: isNew ? 'Новый сотрудник' : 'Изменить сотрудника' }),
+    form,
+    h('div', { class: 'mfoot' }, [
+      h('button', { class: 'btn', onclick: closeModal, text: 'Отмена' }),
+      h('button', {
+        class: 'btn primary',
+        text: 'Сохранить',
+        onclick: function () {
+          if (!fio.value.trim()) { fio.classList.add('bad'); fio.focus(); return; }
+          var vals = {
+            fio: fio.value.trim(),
+            loc: loc.value.trim(),
+            phone: phone.value.trim(),
+            employment: empType.value.trim(),
+            oklad: C.parseNum(oklad.value),
+            rateNCH: C.parseNum(rateNCH.value),
+            rateSKS: C.parseNum(rateSKS.value),
+            terms: terms.value.trim(),
+            labelNCH: labelNCH.value.trim(),
+            labelSKS: labelSKS.value.trim()
+          };
+          if (isNew) {
+            var e = Object.assign({ id: C.nextId(state) }, vals);
+            state.emps.push(e);
+            ui.emp = e.id;
+            ui.tab = 'person';
+          } else {
+            Object.assign(empById(id), vals);
+          }
+          saveSoon();
+          closeModal();
+          render();
+          toast('Сохранено');
+        }
+      })
+    ])
+  ]));
+  fio.focus();
+}
+
+/** Настройки: ставки, налог, подписи. */
+function settingsDlg() {
+  var s = state.settings;
+  var rateNCH = h('input', { class: 'in', type: 'number', value: s.rateNCH });
+  var rateSKS = h('input', { class: 'in', type: 'number', value: s.rateSKS });
+  var tax = h('input', { class: 'in', type: 'number', value: s.taxPct });
+  var labelNCH = h('input', { class: 'in', value: s.labelNCH || 'НЧ' });
+  var labelSKS = h('input', { class: 'in', value: s.labelSKS || 'СКС' });
+
+  function fld(l, el, hint) {
+    var d = h('div', { class: 'field' });
+    d.appendChild(h('label', { class: 'f', text: l }));
+    d.appendChild(el);
+    if (hint) d.appendChild(h('div', { class: 'hint', text: hint }));
+    return d;
+  }
+  var form = h('div');
+  var g = h('div', { class: 'fgrid3' });
+  g.appendChild(fld('НЧ, ₽', rateNCH));
+  g.appendChild(fld('СКС, ₽', rateSKS));
+  form.appendChild(g);
+  form.appendChild(fld('Налог, %', tax, '«ИТОГО + N%» = ИТОГО / ' + C.fmtF(1 - (+s.taxPct || 0) / 100) + ' — гросс-ап под налог (ИП/самозанятый 6%)'));
+  var g2 = h('div', { class: 'fgrid' });
+  g2.appendChild(fld('Подпись столбца НЧ', labelNCH));
+  g2.appendChild(fld('Подпись столбца СКС', labelSKS));
+  form.appendChild(g2);
+
+  var body = h('div', null, [
+    h('h3', { text: 'Ставки и налог' }),
+    form,
+    h('div', { class: 'mfoot' }, [
+      h('button', { class: 'btn', onclick: function () {
+        if (!confirm('Удалить ВСЕ данные (сотрудники, работы, доплаты, справочник)?')) return;
+        localStorage.removeItem(LS_KEY);
+        state = C.newState();
+        state.catalog = C.seedCatalog();
+        state.ui.month = ui.month; state.ui.year = ui.year;
+        ui.tab = 'emp'; ui.emp = null;
+        saveSoon(); closeModal(); render();
+        toast('Данные очищены');
+      }, text: 'Очистить всё' }),
+      h('button', { class: 'btn', onclick: closeModal, text: 'Отмена' }),
+      h('button', {
+        class: 'btn primary',
+        text: 'Сохранить',
+        onclick: function () {
+          s.rateNCH = C.parseNum(rateNCH.value) || 650;
+          s.rateSKS = C.parseNum(rateSKS.value) || 900;
+          s.taxPct = C.parseNum(tax.value) || 0;
+          s.labelNCH = labelNCH.value.trim() || 'НЧ';
+          s.labelSKS = labelSKS.value.trim() || 'СКС';
+          saveSoon(); closeModal(); render();
+          toast('Настройки сохранены');
+        }
+      })
+    ])
+  ]);
+  openModal(body);
+}
+
+/** Справка. */
+function helpDlg() {
+  var body = h('div', { class: 'doc' });
+  body.appendChild(h('h3', { text: 'Как этим пользоваться' }));
+  body.appendChild(h('p', null, ['Программа повторяет вашу схему: ', h('b', null, 'оклад'), ' известен, сверху добавляются ', h('b', null, 'доп. работы'), ' за месяц; в конце получается сумма к выплате с гросс-апом под налог.']));
+  var ol = h('ol');
+  ['Вверху выберите месяц (стрелки ‹ › или список).',
+   'Вкладка «Сотрудники» → «+ Сотрудник»: ФИО, локация, оклад. Ставки НЧ/СКС — общие (⚙), но можно задать персонально.',
+   'Кликните по сотруднику (в любой таблице) — откроется его «файлик»: список работ.',
+   'Каждая работа: SAP/№ маг, ЗНО, наименование, НЧ, СКС. Сумма считается автоматически: НЧ×650 + СКС×900.',
+   'Справочник типовых работ: вкладка «Справочник» — заведите проект один раз (например «Замена коммутатора» с его НЧ/СКС). Потом на карточке сотрудника нажимайте «⊞ Из справочника» (поиск + список) или просто начните писать название — подсказка подставит НЧ и СКС сама. Новые работы с НЧ/СКС автоматически пополняют справочник.',
+   'Галочка «пропуск» помечает розовую строку — она не считается (как «Монтаж СКС для кофемашины» без суммы).',
+   'Внизу — «+ Доплата (ГСМ)» (входит в ДОПЫ) и на второй карточке «+ Доплата поверх» (например ДОП.СМЕНА — прибавляется к ДОПЫ).',
+   'Кнопка «⬇ Excel» собирает файл: «Сводка», «Общая», «Справочник» и по листу на каждого сотрудника с работами — в вашем формате.',
+   'Всё сохраняется само в браузере (localStorage). «Импорт .xlsx» подхватывает ваши старые файлы по людям и общую таблицу.'
+  ].forEach(function (t) { ol.appendChild(h('li', { text: t })); });
+  body.appendChild(ol);
+  body.appendChild(h('h4', { text: 'Как считается' }));
+  body.appendChild(h('ul', null, [
+    h('li', { html: 'Строка: <b>НЧ × ставка_НЧ + СКС × ставка_СКС</b> (по умолчанию 650 и 900).' }),
+    h('li', { html: '<b>ДОПЫ</b> = сумма строк + доплаты (ГСМ и т.п.).' }),
+    h('li', { html: '<b>ИТОГО ДОПЫ</b> = ДОПЫ + доплаты поверх (ДОП.СМЕНА и т.п.).' }),
+    h('li', { html: '<b>ИТОГО</b> = оклад + ИТОГО ДОПЫ.' }),
+    h('li', { html: '<b>ИТОГО + 6%</b> = ИТОГО / 0,94 — как в ваших файлах: сумма «до вычета налога» при 6% (ИП/самозанятый). Настраивается в ⚙.' })
+  ]));
+  body.appendChild(h('h4', { text: 'Ввод с клавиатуры' }));
+  body.appendChild(h('p', null, ['Работайте как в Excel: вводите значение, ', h('kbd', null, 'Tab'), ' — следующая ячейка, ', h('kbd', null, 'Enter'), ' — вниз в том же столбце. Все суммы пересчитываются на лету.']));
+  body.appendChild(h('h4', { text: 'Импорт .xlsx' }));
+  body.appendChild(h('p', { text: 'Загружайте ваши текущие файлы: «файлики» по людям (листы «Доп работы и ППР») и общую таблицу. Программа узнаёт формат: ставки над столбцами, ОКЛАД/ДОПЫ справа, ГСМ строкой. Если файла по человеку нет — из общей таблицы возьмётся готовая сумма за месяц.' }));
+  body.appendChild(h('div', { class: 'mfoot' }, [
+    h('button', { class: 'btn primary', onclick: closeModal, text: 'Понятно' })
+  ]));
+  openModal(body);
+}
+
+/* ---------- импорт .xlsx ---------- */
+
+function doImport(file) {
+  var reader = new FileReader();
+  reader.onload = function () {
+    Promise.resolve().then(function () {
+      return X.readXlsx(reader.result);
+    }).then(function (book) {
+      var reports = I.importWorkbook(state, book);
+      var nWorks = 0, nExtras = 0, nEmps = 0;
+      reports.forEach(function (r) {
+        nWorks += r.works || 0;
+        nExtras += r.extras || 0;
+        nEmps += r.employees || 0;
+      });
+      // если в файле не нашлось ни одного нашего листа — скажем об этом
+      if (!reports.length) {
+        toast('Формат не распознан. Нужны файлы «Доп работы и ППР» или общая таблица', 4200);
+        return;
+      }
+      saveSoon();
+      render();
+      showImportReport(reports, file.name);
+    }).catch(function (err) {
+      console.error(err);
+      toast('Ошибка импорта: ' + (err && err.message ? err.message : err), 4200);
+    });
+  };
+  reader.onerror = function () { toast('Не удалось прочитать файл'); };
+  reader.readAsArrayBuffer(file);
+}
+
+function showImportReport(reports, fname) {
+  var body = h('div');
+  body.appendChild(h('h3', { text: 'Импорт: ' + fname }));
+  reports.forEach(function (r) {
+    var d = h('div', { class: 'rep' });
+    var bits = [];
+    if (r.kind === 'person') {
+      bits.push(h('b', { text: 'Лист «' + r.sheet + '» (' + (r.emp ? r.emp.fio : '?') + ')' }));
+      var ul = h('ul');
+      ul.appendChild(h('li', { text: 'работ: ' + (r.works || 0) + (r.skipped ? ', из них пропущенных (розовых): ' + r.skippedIn : '') }));
+      ul.appendChild(h('li', { text: 'доплат: ' + (r.extras || 0) }));
+      if (r.ym) ul.appendChild(h('li', { text: 'месяц: ' + C.MONTHS[r.ym.m] + ' ' + r.ym.y }));
+      d.appendChild(bits[0]);
+      d.appendChild(ul);
+    } else if (r.kind === 'common') {
+      d.appendChild(h('b', { text: 'Общая таблица' }));
+      var ul2 = h('ul');
+      ul2.appendChild(h('li', { text: 'строк-сотрудников: ' + (r.employees || 0) }));
+      if (r.monthTotals != null) ul2.appendChild(h('li', { text: 'месяцев с итогами: ' + r.monthTotals }));
+      d.appendChild(ul2);
+    } else if (r.kind === 'catalog') {
+      d.appendChild(h('b', { text: 'Справочник' }));
+      d.appendChild(h('div', { class: 'hint', text: 'добавлено позиций: ' + (r.added || 0) }));
+    }
+    (r.warnings || []).forEach(function (w) {
+      d.appendChild(h('div', { class: 'warn', text: '⚠ ' + w }));
+    });
+    body.appendChild(d);
+  });
+  body.appendChild(h('div', { class: 'mfoot' }, [
+    h('button', { class: 'btn primary', onclick: function () { closeModal(); }, text: 'Готово' })
+  ]));
+  openModal(body);
+}
+
+/* ---------- экспорт .xlsx ---------- */
+
+function doExport() {
+  try {
+    var u8 = X.exportMonth(state, ui.year, ui.month);
+    var blob = new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'ЗП_допы_' + String(ui.month + 1).padStart(2, '0') + '.' + ui.year + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 800);
+    toast('Excel собран: Сводка + Общая + ' + state.emps.filter(function (e) { return C.calcMonth(state, e.id, ui.year, ui.month).hasData; }).length + ' листов по людям');
+  } catch (err) {
+    console.error(err);
+    toast('Ошибка экспорта: ' + (err && err.message ? err.message : err), 4200);
+  }
+}
+
+/* ---------- навигация клавишей (Enter вниз) ---------- */
+
+function onKey(ev) {
+  if (ev.key !== 'Enter') return;
+  var el = ev.target;
+  if (!el || !el.classList || !el.classList.contains('in')) return;
+  if (el.tagName !== 'INPUT') return;
+  ev.preventDefault();
+  var td = el.closest('td');
+  var tr = el.closest('tr');
+  if (!tr) return;
+  var tds = Array.prototype.slice.call(tr.children);
+  var ci = tds.indexOf(td);
+  var next = tr.nextElementSibling;
+  while (next) {
+    var tds2 = Array.prototype.slice.call(next.children);
+    if (tds2[ci] && tds2[ci].querySelector('input')) {
+      var inp = tds2[ci].querySelector('input');
+      inp.focus();
+      try { inp.select(); } catch (e) {}
+      return;
+    }
+    next = next.nextElementSibling;
+  }
+  // нет строки ниже с полем — добавить работу и сфокусировать её
+  if (ui.tab === 'person' && tr.closest('table')) {
+    var inWorks = false;
+    // таблица работ содержит чекбоксы «пропуск» — признак карточки
+    if (document.querySelector('#main .skipcb')) inWorks = true;
+    if (inWorks) {
+      var w = addWork(ui.emp);
+      render();
+      var trs = $all('#main table.grid tr');
+      for (var i = trs.length - 1; i >= 0; i--) {
+        var inputs = trs[i].querySelectorAll('input.in');
+        if (inputs.length && trs[i].textContent.indexOf('ИТОГО') < 0 && !trs[i].querySelector('.skipcb')) continue;
+        if (trs[i].querySelector('.skipcb')) { // строка работ
+        }
+      }
+      // фокус: первая input.in строки с чекбоксом, последней такой
+      var lastWorkRow = null;
+      trs.forEach(function (t) { if (t.querySelector('.skipcb')) lastWorkRow = t; });
+      if (lastWorkRow) {
+        var fi = lastWorkRow.querySelector('input.in');
+        if (fi) { fi.focus(); try { fi.select(); } catch (e) {} }
+      }
+    }
+  }
+}
+
+/* ---------- глобальные клики ---------- */
+
+function bindGlobal() {
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    if (act === 'm-prev') { shiftMonth(-1); }
+    else if (act === 'm-next') { shiftMonth(1); }
+    else if (act === 'excel') doExport();
+    else if (act === 'import-x') {
+      var inp = h('input', { type: 'file', accept: '.xlsx' });
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        if (inp.files && inp.files[0]) doImport(inp.files[0]);
+        inp.remove();
+      });
+      inp.click();
+    }
+  });
+  $('[data-act="m-sel"]').addEventListener('change', function () {
+    ui.month = +this.value;
+    onMonthChange(); saveSoon(); render();
+  });
+  $('[data-act="m-year"]').addEventListener('change', function () {
+    var v = parseInt(this.value, 10);
+    if (v >= 2000 && v <= 2100) { ui.year = v; saveSoon(); render(); }
+  });
+  $('#modal').addEventListener('click', function (ev) {
+    if (ev.target === this) closeModal();
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeModal();
+  });
+  document.addEventListener('keydown', onKey);
+}
+
+function shiftMonth(d) {
+  var k = ui.year * 12 + ui.month + d;
+  ui.year = Math.floor(k / 12);
+  ui.month = ((k % 12) + 12) % 12;
+  onMonthChange();
+  saveSoon();
+  render();
+}
+function onMonthChange() { /* точка расширения */ }
+
+/* ---------- старт ---------- */
+
+function boot() {
+  state = C.migrate(defaultOrDemo());
+  ui.month = state.ui.month != null ? state.ui.month : 9;
+  ui.year = state.ui.year || 2026;
+  ui.tab = state.ui.tab || 'svod';
+  ui.emp = state.ui.emp || null;
+  if (ui.emp && !empById(ui.emp)) ui.emp = null;
+  if (!['svod', 'common', 'emp', 'person'].indexOf(ui.tab)) ui.tab = 'svod';
+  bindGlobal();
+  render();
+  refreshDatalist();
+  window.addEventListener('beforeunload', function (e) {
+    if (dirty) { save(); }
+  });
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
+
+// наружу — для отладки
+window.__zp = {
+  get state() { return state; },
+  render: render, save: save, doExport: doExport, ui: ui,
+  toast: toast
+};
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+</body>
+</html>
