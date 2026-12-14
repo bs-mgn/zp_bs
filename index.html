@@ -2143,6 +2143,102 @@ return {
 </script>
 
 <script>
+// zp_ocr.js — распознавание скриншота CRM (tesseract.js) и сборка таблицы по координатам слов.
+// В браузере: tesseract.js грузится с CDN (jsdelivr), языки rus+eng с tessdata.projectnaptha.
+// В Node: тот же код работает через require('tesseract.js').
+(function (root, factory) {
+  var deps = factory();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = deps; }
+  root.ZPOcr = deps;
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+'use strict';
+
+/* Зависимости: tesseract.js (обязателен), zp_crm (для сборки таблицы по заголовкам). */
+var TESS_SRC = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+var TESSDATA = 'https://tessdata.projectnaptha.com/4.0.0';
+var _tess = null;   // кэш createWorker
+
+function getTesseract() {
+  if (_tess) return Promise.resolve(_tess);
+  if (typeof Tesseract !== 'undefined') { _tess = Tesseract; return Promise.resolve(_tess); }
+  if (typeof require === 'function' && typeof module !== 'undefined') {
+    try { _tess = require('tesseract.js'); return Promise.resolve(_tess); } catch (e) { /* ниже — CDN */ }
+  }
+  return new Promise(function (res, rej) {
+    var s = document.createElement('script');
+    s.src = TESS_SRC;
+    s.onload = function () {
+      if (typeof Tesseract === 'undefined') return rej(new Error('tesseract.js не загрузился'));
+      _tess = Tesseract; res(Tesseract);
+    };
+    s.onerror = function () { rej(new Error('Не удалось загрузить tesseract.js (нужен интернет при первом распознавании)')); };
+    (document.head || document.documentElement).appendChild(s);
+  });
+}
+
+/** Данные слова: tesseract.js отдаёт words в d.words при Recognize.
+ *  Распознать скриншот -> { words: [{text,x0,y0,x1,y1,conf}], lines: [{y0,y1,words[]}] } */
+function recognizeWords(imageLike, onProgress) {
+  return getTesseract().then(function (T) {
+    var opts = {
+      langPath: TESSDATA,
+      logger: onProgress || function () {}
+    };
+    return T.recognize(imageLike, 'rus+eng', opts).then(function (d) {
+      var dd = (d && d.data) ? d.data : d;
+      var words = (dd && dd.words) ? dd.words : [];
+      var out = words.map(function (wd) {
+        var b = wd.bbox || {};
+        return {
+          text: String(wd.text || '').trim(),
+          x0: b.x0 != null ? b.x0 : 0, y0: b.y0 != null ? b.y0 : 0,
+          x1: b.x1 != null ? b.x1 : (b.x0 || 0), y1: b.y1 != null ? b.y1 : (b.y0 || 0),
+          conf: wd.confidence != null ? wd.confidence : 0
+        };
+      }).filter(function (w) { return w.text; });
+      return { words: out, text: (dd && dd.text) || '' };
+    });
+  });
+}
+
+/** Склеить слова в строки по вертикали (центры слов в пределах высоты строки).
+ *  Возвращает [{y0, y1, words: [...]}, ...] отсортированные сверху вниз. */
+function groupLines(words) {
+  var ws = words.slice().sort(function (a, b) { return a.y0 - b.y0; });
+  var lines = [];
+  ws.forEach(function (w) {
+    var cy = (w.y0 + w.y1) / 2;
+    for (var i = lines.length - 1; i >= 0; i--) {
+      var L = lines[i];
+      if (cy >= L.y0 && cy <= L.y1) {   // центр внутри строки
+        L.words.push(w);
+        L.y0 = Math.min(L.y0, w.y0); L.y1 = Math.max(L.y1, w.y1);
+        return;
+      }
+    }
+    // отдельная строка
+    lines.push({ y0: w.y0, y1: w.y1, words: [w] });
+  });
+  lines.forEach(function (L) { L.words.sort(function (a, b) { return a.x0 - b.x0; }); });
+  return lines;
+}
+
+/** Строку слов в текст ячейки: слова через пробел. */
+function lineText(L) {
+  return L.words.map(function (w) { return w.text; }).join(' ');
+}
+
+return {
+  recognizeWords: recognizeWords,
+  groupLines: groupLines,
+  lineText: lineText,
+  _private: { TESS_SRC: TESS_SRC, TESSDATA: TESSDATA }
+};
+});
+
+</script>
+
+<script>
 /**
  * zp_crm.js — импорт выборки заявок из CRM (БИТ-24/Битрикс24-подобная).
  *
@@ -2219,7 +2315,7 @@ var HEAD_KEYS = [
   [['адрес'], 'address'],
   [['sap'], 'sap'],
   [['ответственный', 'исполнитель', 'инженер'], 'emp'],
-  [['время завершения', 'завершение', 'дата завершения'], 'resolved'],
+  [['время завершения', 'время заверш', 'завершение', 'дата завершения'], 'resolved'],
   [['сформировано', 'создано'], 'created'],
   [['статус'], 'status'],
   [['группы'], 'group'],
@@ -2252,6 +2348,26 @@ function splitTail(s) {
   // убираем возможный префикс клиента и тире
   var m = /^([A-Z0-9]{3,4}|[A-Z][0-9][A-Z0-9]{1,2})\s+—?\s*(.+)$/.exec(s);
   return m ? { sap: m[1], desc: m[2] } : null;
+}
+
+/** Почистить значение ячейки: ведущие «—» (иконки-разделители из OCR),
+ *  наружные пробелы, а в SAP-подобных кодах — кириллицу в латиницу (Х->X, В->B). */
+function cleanCell(s) {
+  s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  s = s.replace(/^[\s—–\-|]+/, '').replace(/[\s—–\-|]+$/, '');
+  // одиночная ячейка из иконок — пустая
+  if (!s || /^[—–\-|]+$/.test(s)) return '';
+  return s;
+}
+
+/** SAP-код из OCR: кириллические двойники -> латиница (Х858 -> X858, В40Н -> B40H).
+ *  Сначала toUpperCase (строчная кириллица х -> Х), потом замена двойников, потом чистка. */
+function fixSap(s) {
+  return String(s == null ? '' : s).toUpperCase()
+    .replace(/[Х]/g, 'X').replace(/[В]/g, 'B').replace(/[Н]/g, 'H')
+    .replace(/[К]/g, 'K').replace(/[М]/g, 'M').replace(/[С]/g, 'C')
+    .replace(/[О]/g, 'O').replace(/[Р]/g, 'P').replace(/[Т]/g, 'T')
+    .replace(/[^A-Z0-9]/g, '');
 }
 
 /** Значение ячейки -> строка. Числа Excel (серийные даты) приходят как «46356.7917»:
@@ -2316,9 +2432,9 @@ function parse(input) {
     else if (typeof numRaw === 'number' && /^\d{6,}$/.test(String(numRaw))) num = String(numRaw);
     else continue;                                   // не строка заявки
     var zno = num.replace(/^0+(?=\d)/, '');
-    var sap = cellStr(row[head.map.sap]);
-    var desc = cellStr(head.map.desc != null ? row[head.map.desc] : '');
-    var address = cellStr(head.map.address != null ? row[head.map.address] : '');
+    var sap = cleanCell(cellStr(row[head.map.sap]));
+    var desc = cleanCell(cellStr(head.map.desc != null ? row[head.map.desc] : ''));
+    var address = cleanCell(cellStr(head.map.address != null ? row[head.map.address] : ''));
     // живучесть к смещению: если описание за границей строки (обрезали хвост при копировании),
     // берём последнюю непустую ячейку как описание, предпоследнюю — как SAP.
     if (!desc) {
@@ -2340,12 +2456,12 @@ function parse(input) {
     if (!desc) continue;
     out.push({
       zno: zno,
-      sap: sap.toUpperCase(),
+      sap: fixSap(sap),
       address: address,
       desc: desc.replace(/\s+/g, ' ').trim(),
-      emp: head.map.emp != null ? cellStr(row[head.map.emp]) : '',
-      resolved: head.map.resolved != null ? cellStr(row[head.map.resolved], true) : '',
-      created: head.map.created != null ? cellStr(row[head.map.created], true) : '',
+      emp: head.map.emp != null ? cleanCell(cellStr(row[head.map.emp])) : '',
+      resolved: head.map.resolved != null ? cleanCell(cellStr(row[head.map.resolved], true)) : '',
+      created: head.map.created != null ? cleanCell(cellStr(row[head.map.created], true)) : '',
       status: head.map.status != null ? cellStr(row[head.map.status]) : '',
       raw: row
     });
@@ -2354,7 +2470,199 @@ function parse(input) {
   return { ok: true, rows: out, count: out.length };
 }
 
-/* ---------- сопоставление со справочником типовых работ ---------- */
+/* ---------- распознавание со скриншота (OCR) ---------- */
+
+/** Порог промежутка между словами, считающегося границей колонок (px). */
+var COL_GAP = 18;
+
+/** Особый случай заголовка CRM-таблицы: «Клиент ᵇᵃʳ Краткое описание» —
+ *  «бар» это иконка колонки Sap (иногда склеивается с соседями в одну ячейку).
+ *  Отдельная ячейка «бар» -> подпись «Sap»; склейка «бар Краткое описание» -> разрез. */
+function splitClientCell(cells) {
+  var out = [];
+  cells.forEach(function (c) {
+    var words = c.label.split(' ');
+    // 1) одиночная ячейка-иконка «бар» — это заголовок Sap
+    if (words.length === 1 && /^бар|sap$/i.test(normHead(words[0]))) {
+      out.push({ x0: c.x0, x1: c.x1, label: 'Sap' });
+      return;
+    }
+    // 2) «бар» внутри ячейки перед «Краткое…» — разрез: лево = Клиент, право = Sap + хвост
+    for (var i = 1; i < words.length; i++) {
+      if (/^бар$/i.test(normHead(words[i]))) {
+        var leftLabel = words.slice(0, i).join(' ');
+        var rightLabel = 'Sap ' + words.slice(i + 1).join(' ');
+        var cutX = c.x0 + Math.round((c.x1 - c.x0) * (words.slice(0, i).join(' ').length + 1) / c.label.length);
+        out.push({ x0: c.x0, x1: cutX - 2, label: leftLabel });
+        out.push({ x0: cutX, x1: c.x1, label: rightLabel });
+        return;
+      }
+    }
+    out.push(c);
+  });
+  return out;
+}
+
+/** Скриншот таблицы: слова с координатами -> матрица, пригодная для parse().
+ *  1. Линия-заголовок: где максимум опознанных колонок.
+ *  2. Ячейки заголовка: разрез по большим промежуткам + разрез внутри ячейки,
+ *     если в ней начинается известная подпись («В раб... — Ответственный»).
+ *  3. Строки данных: слова по центрам в границы колонок.
+ */
+function fromWords(words) {
+  if (!words || !words.length) return { ok: false, error: 'На картинке не найдено текста' };
+  var O = (typeof ZPOcr !== 'undefined') ? ZPOcr
+        : (typeof require === 'function' ? require('./zp_ocr.js') : null);
+  if (!O) return { ok: false, error: 'OCR-модуль не загружен' };
+  var lines = O.groupLines(words);
+
+  // 1) линия заголовков: максимум известных колонок (min 3)
+  var best = null;
+  for (var i = 0; i < lines.length; i++) {
+    var cells = cutHeaderCells(lines[i]);
+    cells = splitClientCell(cells);            // «Клиент бар Краткое описание» -> Клиент | Sap
+    var hits = countKnown(cells);
+    if (hits.n >= 3 && (!best || hits.n > best.n)) best = { line: lines[i], cells: cells, n: hits.n };
+  }
+  if (!best) return { ok: false, error: 'Не нашёл заголовки таблицы на картинке (нужны колонки: Номер, Адрес, Краткое описание, Sap)' };
+
+  // 2) границы колонок из ячеек заголовка
+  var colX = bordersFromCells(best.cells);
+
+  // 3) данные: линии ниже заголовка
+  var matrix = [];
+  for (var j = 0; j < lines.length; j++) {
+    if (lines[j] === best.line) continue;
+    if (lines[j].y0 < best.line.y1 - 2) continue;
+    var row = assembleRow(lines[j], colX);
+    if (row) matrix.push(row);
+  }
+  if (!matrix.length) return { ok: false, error: 'Строки с заявками не найдены под заголовком' };
+  var headerRow = colX.map(function (c) { return c.label; });
+  return parse({ rows: [headerRow].concat(matrix) });
+}
+
+/** Ячейки заголовочной линии: разрез по промежуткам > COL_GAP, затем дочистка:
+ *  внутри ячейки может начинаться известная подпись («В раб... — Ответственный»).
+ *  Мусорные слова-иконки («—», «№», «v») в начало подписи не идут. */
+function cutHeaderCells(L) {
+  var words = L.words.slice().sort(function (a, b) { return a.x0 - b.x0; });
+  var cells = [];
+  var cur = null;
+  words.forEach(function (w) {
+    if (cur && w.x0 - cur.x1 > COL_GAP) { cells.push(cur); cur = null; }
+    if (!cur) cur = { x0: w.x0, x1: w.x1, label: w.text };
+    else { cur.x1 = Math.max(cur.x1, w.x1); cur.label += ' ' + w.text; }
+  });
+  if (cur) cells.push(cur);
+
+  // дочистка: если внутри ячейки начинается известная подпись — разрезать там
+  var out = [];
+  cells.forEach(function (c) {
+    var rest = c;
+    while (true) {
+      var cut = findKnownInside(rest);
+      if (!cut) { out.push(rest); break; }
+      out.push({ x0: rest.x0, x1: cut.at - 1, label: rest.label.slice(0, cut.pos).trim() });
+      rest = { x0: cut.at, x1: rest.x1, label: rest.label.slice(cut.pos) };
+    }
+  });
+  return out;
+}
+
+/** Позиция (в словах) начала известной подписи внутри ячейки, не с первого слова.
+ *  Не режем, если подпись ячейки целиком уже опознана («Краткое описание v»):
+ *  иначе «описание» как отдельный ключ разрезало бы её посередине. */
+function findKnownInside(cell) {
+  var whole = normHead(cell.label);
+  for (var wk = 0; wk < HEAD_KEYS.length; wk++) {
+    if (HEAD_KEYS[wk][0].some(function (key) { return key.length >= 3 && whole.indexOf(key) === 0; })) return null;
+  }
+  var words = cell.label.split(' ');
+  var offset = 0;
+  for (var i = 1; i < words.length; i++) {         // i=1: с первого слова — это не «внутри»
+    offset += words[i - 1].length + 1;
+    var nh = normHead(words[i]);
+    for (var k = 0; k < HEAD_KEYS.length; k++) {
+      var kk = HEAD_KEYS[k];
+      if (nh.length < 3) continue;
+      if (kk[0].some(function (key) { return key.length >= 3 && (nh === key || nh.indexOf(key) === 0); })) {
+        // x-координата: приблизительно по доле символов (точнее не нужно, границы дальше уточнятся)
+        var at = cell.x0 + Math.round((cell.x1 - cell.x0) * offset / cell.label.length);
+        return { at: at, pos: offset };
+      }
+    }
+  }
+  return null;
+}
+
+/** Сколько ячеек опознаны как известные колонки. */
+function countKnown(cells) {
+  var seen = {};
+  cells.forEach(function (c) {
+    var nh = normHead(c.label);
+    HEAD_KEYS.forEach(function (hk) {
+      if (seen[hk[1]]) return;
+      if (hk[0].some(function (key) { return key.length >= 2 && (nh === key || nh.indexOf(key) === 0); })) seen[hk[1]] = 1;
+    });
+  });
+  return { n: Object.keys(seen).length, seen: seen };
+}
+
+/** x-границы колонок: середина между соседними ячейками. */
+function bordersFromCells(cells) {
+  var cs = cells.slice().sort(function (a, b) { return a.x0 - b.x0; });
+  for (var i = 0; i < cs.length; i++) {
+    if (i > 0) {
+      var mid = Math.round((cs[i - 1].x1 + cs[i].x0) / 2);
+      cs[i - 1].x1 = Math.max(cs[i - 1].x1, mid);
+      cs[i].x0 = Math.min(cs[i].x0, mid);
+    }
+  }
+  return cs.map(function (c) { return { x0: c.x0, x1: c.x1, label: c.label, name: null }; });
+}
+
+/** Собрать строку данных: слова по колонкам (по центру слова). */
+function assembleRow(L, colX) {
+  if (!colX.length) return null;
+  var cells = colX.map(function () { return []; });
+  var used = 0;
+  L.words.forEach(function (w) {
+    var cx = (w.x0 + w.x1) / 2;
+    for (var c = 0; c < colX.length; c++) {
+      if (cx >= colX[c].x0 && cx <= colX[c].x1) { cells[c].push(w.text); used++; break; }
+    }
+  });
+  if (!used) return null;
+  return cells.map(function (arr) { return arr.join(' '); });
+}
+
+/* ---------- вставка из буфера: HTML-таблица -> матрица ---------- */
+
+/** text/html из буфера обмена (Ctrl+C с экрана CRM) -> матрица.
+ *  Браузер кладёт в буфер и текст, и HTML; в HTML границы ячеек сохраняются,
+ *  даже когда текстовая копия склеена в одну строку. Возвращает null, если
+ *  в HTML нет таблицы. */
+function htmlToRows(html) {
+  if (!html || !/<table[\s>]/i.test(html)) return null;
+  var doc = (typeof DOMParser !== 'undefined') ? new DOMParser().parseFromString(html, 'text/html')
+    : null;
+  if (!doc) return null;
+  var rows = [];
+  var trs = doc.querySelectorAll('tr');
+  for (var i = 0; i < trs.length; i++) {
+    var tr = trs[i];
+    // пропустить строки не из таблицы заявок (шапки/футеры вёрстки): ячейки без текста
+    var cells = [];
+    var ths = tr.querySelectorAll('th,td');
+    for (var j = 0; j < ths.length; j++) {
+      var t = (ths[j].textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+      cells.push(t);
+    }
+    if (cells.length) rows.push(cells);
+  }
+  return rows.length ? rows : null;
+}
 
 /** Токенизация для сравнения описаний. */
 function tokens(s) {
@@ -2496,7 +2804,7 @@ function apply(state, parsed, opts) {
   return rep;
 }
 
-return { parse: parse, apply: apply, matchCatalog: matchCatalog, parseRuDate: parseRuDate, textToRows: textToRows };
+return { parse: parse, apply: apply, fromWords: fromWords, htmlToRows: htmlToRows, matchCatalog: matchCatalog, parseRuDate: parseRuDate, textToRows: textToRows, normHead: normHead, fixSap: fixSap, cleanCell: cleanCell };
 });
 
 </script>
@@ -2512,6 +2820,7 @@ return { parse: parse, apply: apply, matchCatalog: matchCatalog, parseRuDate: pa
 
 var C = global.ZPCore, X = global.ZPXlsx, I = global.ZPImport, ST = global.ZPStores;
 var CR = global.ZPCrm;
+var OCR = global.ZPOcr;
 var STORES = ST || [];   // [sap, № магазина, адрес]
 
 /* ---------- утилиты DOM ---------- */
@@ -3705,12 +4014,14 @@ function helpDlg() {
   body.appendChild(h('p', { text: 'Загружайте ваши текущие файлы: «файлики» по людям (листы «Доп работы и ППР») и общую таблицу. Программа узнаёт формат: ставки над столбцами, ОКЛАД/ДОПЫ справа, ГСМ строкой. Если файла по человеку нет — из общей таблицы возьмётся готовая сумма за месяц.' }));
   body.appendChild(h('h4', { text: 'Заявки из CRM' }));
   body.appendChild(h('p', { html:
-    'Кнопка «📋 CRM-выборка». <b>Способ 1 (надёжный):</b> в CRM нажмите «Экспорт» — выгрузится .xlsx ' +
-    '(можно сразу по всем инженерам за месяц). Загрузите файл в диалог. <b>Способ 2:</b> выделите таблицу ' +
-    'на экране CRM, Ctrl+C, вставьте (Ctrl+V) — но при таком копировании браузер иногда склеивает колонки, ' +
-    'тогда файл надёжнее. Номер заявки станет ЗНО, подтянутся SAP и адрес, а НЧ/СКС подставятся из справочника ' +
-    'по «Краткому описанию». Сотрудник — из колонки «Ответственный», месяц — из «Время завершения». ' +
-    'Повторная загрузка не создаёт дублей.'
+    'Кнопка «📋 CRM-выборка». Три способа на выбор:<br>' +
+    '<b>1. «Экспорт» в CRM</b> (самый надёжный): выгрузится .xlsx, можно сразу по всем инженерам за месяц.<br>' +
+    '<b>2. Копи-паст:</b> выделите таблицу на экране CRM, Ctrl+C, Ctrl+V в поле — колонки восстановятся из ' +
+    'HTML-разметки буфера, даже если текстовая копия выглядит слипшейся.<br>' +
+    '<b>3. Скриншот:</b> кнопка «🖼 Картинка» или Ctrl+V с картинкой (PrtScn таблицы). Текст распознаётся ' +
+    'OCR-ом; при первом использовании скачивается распознаватель ~5 МБ (нужен интернет), дальше — мгновенно.<br>' +
+    'Номер заявки станет ЗНО, подтянутся SAP и адрес, а НЧ/СКС подставятся из справочника по «Краткому описанию». ' +
+    'Сотрудник — из колонки «Ответственный», месяц — из «Время завершения». Повторная загрузка не создаёт дублей.'
   }));
   body.appendChild(h('div', { class: 'mfoot' }, [
     h('button', { class: 'btn primary', onclick: closeModal, text: 'Понятно' })
@@ -3750,50 +4061,84 @@ function doImport(file) {
   reader.readAsArrayBuffer(file);
 }
 
-/* ---------- импорт CRM-выборки (.xlsx или вставка) ---------- */
+/* ---------- импорт CRM-выборки (.xlsx / вставка / скриншот) ---------- */
 
 function crmDlg() {
   var body = h('div');
   body.appendChild(h('h3', { text: 'Заявки из CRM' }));
   body.appendChild(h('p', { class: 'sub', html:
-    '<b>Способ 1 (надёжный):</b> в CRM нажмите «Экспорт» (выгрузка .xlsx) — можно сразу по всем инженерам. ' +
-    'Загрузите файл сюда.<br><b>Способ 2:</b> выделите таблицу на экране CRM, Ctrl+C и вставьте в поле ниже (Ctrl+V).'
+    'Три способа, выберите любой:<br>' +
+    '<b>1. Выгрузка .xlsx</b> (самый надёжный): в CRM «Экспорт» — можно сразу по всем инженерам.<br>' +
+    '<b>2. Копи-паст:</b> выделите таблицу на экране CRM, Ctrl+C, Ctrl+V в поле ниже — колонки восстановятся из буфера.<br>' +
+    '<b>3. Скриншот:</b> PrtScn таблицы, потом «🖼 Картинка» (или Ctrl+V прямо с картинкой).'
   }));
-  body.appendChild(h('div', { style: 'margin:8px 0 4px' }, [
-    h('button', { class: 'btn', onclick: function () {
-      var inp = h('input', { type: 'file', accept: '.xlsx' });
-      inp.style.display = 'none';
-      document.body.appendChild(inp);
-      inp.addEventListener('change', function () {
-        if (inp.files && inp.files[0]) crmReadFile(inp.files[0]);
-        inp.remove();
-      });
-      inp.click();
-    }, text: '📄 Загрузить выгрузку .xlsx' })
+  body.appendChild(h('div', { style: 'margin:8px 0 4px;display:flex;gap:8px;flex-wrap:wrap' }, [
+    h('button', { class: 'btn', onclick: function () { pickFile('.xlsx', crmReadFile); }, text: '📄 Выгрузка .xlsx' }),
+    h('button', { class: 'btn', onclick: function () { pickFile('image/*', crmReadImage); }, text: '🖼 Картинка' })
   ]));
-  var ta = h('textarea', { class: 'in', rows: '7', style: 'width:100%;font:12px/1.5 monospace',
-    placeholder: '…или вставьте скопированную таблицу сюда (Ctrl+V)' });
+  var ta = h('textarea', { class: 'in', rows: '6', style: 'width:100%;font:12px/1.5 monospace',
+    placeholder: '…или вставьте скопированную таблицу / скриншот сюда (Ctrl+V)' });
   body.appendChild(ta);
   var rep = h('div', { class: 'sub', style: 'margin-top:6px' });
   body.appendChild(rep);
-  var fileBox = null;   // разобранная выгрузка из файла { name, parsed }
-  var source = null;    // чем «Добавить» отличается от «Разобрать»: текущий вход
+  var source = null;   // последний успешно разобранный вход { ok, rows, count }
 
-  var showReport = function (p, fname) {
+  var fail = function (msg) { rep.style.color = 'var(--red)'; rep.textContent = '⚠ ' + msg; source = null; };
+  var okMsg = function (p, from) {
     rep.style.color = '';
-    rep.textContent = 'Файл «' + fname + '»: заявок ' + p.count + '. Нажмите «➕ Добавить в работы». ' +
+    source = p;
+    rep.textContent = from + ': заявок ' + p.count + '. Нажмите «➕ Добавить в работы». ' +
       'Сотрудник — из «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника.';
   };
 
+  // Разбор текста из поля; при вставке — сначала пробуем HTML из буфера (границы ячеек),
+  // затем картинку из буфера (OCR), затем обычный текст.
   var doParse = function () {
-    fileBox = null; source = null;
-    var p = CR.parse(ta.value);
-    if (!p.ok) { rep.textContent = '⚠ ' + p.error; rep.style.color = 'var(--red)'; return; }
-    rep.style.color = '';
-    source = p;
-    rep.textContent = 'Найдено заявок: ' + p.count + '. Нажмите «➕ Добавить в работы». Сотрудник возьмётся из колонки «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника по описанию.';
+    var txt = ta.value;
+    if (!txt.trim()) { rep.textContent = ''; source = null; return; }
+    var p = CR.parse(txt);
+    if (!p.ok) return fail(p.error);
+    okMsg(p, 'Вставка');
   };
+
+  ta.addEventListener('paste', function (ev) {
+    var items = (ev.clipboardData && ev.clipboardData.items) || [];
+    // 1) картинка в буфере -> OCR (после paste не даём тексту затереть)
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image/') === 0) {
+        var f = items[i].getAsFile();
+        if (f) { ev.preventDefault(); crmReadImage(f); return; }
+      }
+    }
+    // 2) HTML-таблица -> матрица (границы ячеек сохраняются, даже если текст склеен).
+    //    preventDefault только когда распознали: иначе пусть текст вставится как обычно.
+    var html = '';
+    try { html = (ev.clipboardData && ev.clipboardData.getData('text/html')) || ''; } catch (e) { /* noop */ }
+    if (html && /<table[\s>]/i.test(html)) {
+      var rows = CR.htmlToRows(html);
+      if (rows) {
+        var p2 = CR.parse({ rows: rows });
+        if (p2.ok) {
+          ev.preventDefault();
+          ta.value = rows.map(function (r) { return r.join('\t'); }).join('\n');
+          okMsg(p2, 'Вставка (HTML из буфера)');
+          return;
+        }
+      }
+    }
+  });
   ta.addEventListener('input', function () { if (ta.value.trim()) doParse(); else { rep.textContent = ''; source = null; } });
+
+  function pickFile(accept, cb) {
+    var inp = h('input', { type: 'file', accept: accept });
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      if (inp.files && inp.files[0]) cb(inp.files[0]);
+      inp.remove();
+    });
+    inp.click();
+  }
 
   // чтение выгрузки .xlsx
   var crmReadFile = function (file) {
@@ -3802,25 +4147,45 @@ function crmDlg() {
       Promise.resolve().then(function () { return X.readXlsx(reader.result); })
         .then(function (book) {
           var p = CR.parse(book);
-          if (!p.ok) { rep.textContent = '⚠ ' + p.error; rep.style.color = 'var(--red)'; return; }
-          fileBox = { name: file.name, parsed: p };
-          source = p;
+          if (!p.ok) return fail(p.error);
           ta.value = '';
-          showReport(p, file.name);
+          okMsg(p, 'Файл «' + file.name + '»');
         })
         .catch(function (err) {
           console.error(err);
-          rep.textContent = '⚠ Не удалось прочитать файл: ' + (err && err.message ? err.message : err);
-          rep.style.color = 'var(--red)';
+          fail('Не удалось прочитать файл: ' + (err && err.message ? err.message : err));
         });
     };
     reader.onerror = function () { toast('Не удалось прочитать файл'); };
     reader.readAsArrayBuffer(file);
   };
 
+  // скриншот -> OCR (tesseract.js, при первом использовании грузится с CDN)
+  var crmReadImage = function (file) {
+    if (!/^image\//.test(file.type)) return fail('Это не картинка');
+    rep.style.color = '';
+    rep.textContent = 'Распознавание… (первый раз загружается распознаватель ~5 МБ)';
+    var done = function (p) {
+      if (!p.ok) return fail(p.error);
+      okMsg(p, 'Скриншот (OCR)');
+    };
+    var failOcr = function (err) { console.error(err); fail('OCR: ' + (err && err.message ? err.message : err)); };
+    var reader = new FileReader();
+    reader.onload = function () {
+      OCR.recognizeWords(reader.result, function (m) {
+        if (m.status === 'recognizing text') { rep.textContent = 'Распознавание: ' + Math.round(m.progress * 100) + '%'; return; }
+        if (m.status && /load|initiali/i.test(m.status)) { rep.textContent = 'Загрузка распознавателя: ' + Math.round(m.progress * 100) + '%'; return; }
+      }).then(function (r) {
+        done(CR.fromWords(r.words));
+      }).catch(failOcr);
+    };
+    reader.onerror = function () { toast('Не удалось прочитать картинку'); };
+    reader.readAsArrayBuffer(file);
+  };
+
   var doApply = function () {
     var p = source || (ta.value.trim() ? CR.parse(ta.value) : null);
-    if (!p) { toast('Сначала вставьте таблицу или загрузите файл', 3200); return; }
+    if (!p) { toast('Сначала вставьте таблицу, файл или картинку', 3200); return; }
     if (!p.ok) { toast(p.error, 4200); return; }
     var rpt = CR.apply(state, p, {});
     saveSoon();
