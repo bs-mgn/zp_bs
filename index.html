@@ -86,6 +86,9 @@ h2 .chip{font-weight:400;color:var(--muted);font-size:13px}
 /* ---------- таблицы ---------- */
 .tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 table.grid{border-collapse:collapse;width:100%;min-width:640px}
+/* таблица работ шире экрана: скроллится целиком, а не обрезает текст.
+   Инпуты растягиваются под содержимое (fitInput в zp_ui.js) */
+table.grid.wide{min-width:1180px;width:auto}
 table.grid th{
   background:var(--blue-bg);color:#17375e;font-weight:600;text-align:center;
   padding:8px 10px;border:1px solid #c9d8ee;font-size:13px;white-space:nowrap;
@@ -98,6 +101,11 @@ table.grid tr.grand td{background:var(--green-bg);color:var(--green-ink);font-we
 table.grid tr.pink td{background:var(--pink-bg)}
 table.grid tr.hl:hover td{background:#f6faff;cursor:pointer}
 .num-empty{color:#c6cbd4}
+/* фикс-строки (ППР): лёгкая подсветка + приглушённые «—» в НЧ/СКС */
+table.grid tr.fix td{background:#fbfaf5}
+table.grid tr.fix td.muted-cell{color:#b6bcc7;text-align:center}
+/* заголовки колонок: короткие не должны сжиматься в «С»/«Ко-во» */
+table.grid th{white-space:nowrap}
 td .x{
   border:0;background:none;color:#b0b7c3;cursor:pointer;font-size:15px;padding:2px 6px;border-radius:6px;
 }
@@ -336,8 +344,10 @@ function ratesFor(state, emp) {
   return { nch: nch, sks: sks };
 }
 
-/** Сумма строки работы: НЧ×ставка + СКС×ставка. */
+/** Сумма строки работы: НЧ×ставка + СКС×ставка.
+ *  fix — фиксированная сумма строки (ППР и подобные): не зависит от ставок НЧ/СКС. */
 function workSum(w, rates) {
+  if (w.fix != null) return round2(+w.fix || 0);
   return round2((w.nch || 0) * rates.nch + (w.sks || 0) * rates.sks);
 }
 
@@ -1333,7 +1343,10 @@ function makePersonSheet(calc, y, m, settings) {
         { v: w.desc || '', s: S.TXT },
         { v: w.nch != null ? +w.nch : '', s: S.NUMF },
         { v: w.sks != null ? +w.sks : '', s: S.NUMF },
-        { v: { f: 'ROUND(G' + rNum + '*$G$7+H' + rNum + '*$H$7,2)' }, s: S.VAL }
+        // фикс-строки (ППР): сумма числом, без формулы НЧ/СКС
+        w.fix != null
+          ? { v: +w.fix || 0, s: S.VAL }
+          : { v: { f: 'ROUND(G' + rNum + '*$G$7+H' + rNum + '*$H$7,2)' }, s: S.VAL }
       ]));
     } else {
       rows.push(row(rNum, [
@@ -3097,6 +3110,8 @@ function render() {
   else if (ui.tab === 'cat') frag.appendChild(viewCatalog());
   else if (ui.tab === 'stores') frag.appendChild(viewStores());
   main.appendChild(frag);
+  // ширина текстовых полей — по содержимому (адрес, наименование работ)
+  refitInputs(main);
 }
 
 function empById(id) { return C.byId(state.emps, id); }
@@ -3626,16 +3641,25 @@ function viewPerson() {
   calc.rows.forEach(function (rw) {
     num++;
     var w = rw.w;
-    var tr = h('tr', null);
+    var isFix = w.fix != null;   // фиксированная сумма (ППР и подобные)
+    var tr = h('tr', isFix ? { class: 'fix' } : null);
     tr.appendChild(h('td', { class: 'ctr', text: String(num) }));
-    tr.appendChild(tdInput('text', w, 'zno', 'w', w.id, { minw: 128 }));
+    tr.appendChild(tdInput('text', w, 'zno', 'w', w.id, { minw: 128, ph: isFix ? '—' : undefined }));
     tr.appendChild(tdInput('text', w, 'sap', 'w', w.id, { list: STORES_SAP_ID, onhook: tdStoreSapHook }));
     tr.appendChild(tdInput('text', w, 'address', 'w', w.id, { list: STORES_ADDR_ID, placeholder: 'подставится по SAP/№ маг', wide: true }));
     tr.appendChild(tdInput('n', w, 'qty', 'w', w.id));
     tr.appendChild(tdWorkDesc(w));
-    tr.appendChild(tdInput('ns', w, 'nch', 'w', w.id, { step: '0.25' }));
-    tr.appendChild(tdInput('ns', w, 'sks', 'w', w.id, { step: '0.5' }));
-    tr.appendChild(h('td', { class: 'num', text: C.fmtMoney(rw.sum) }));
+    // у фикс-строк НЧ/СКС не участвуют в расчёте — поля затемнены
+    tr.appendChild(isFix
+      ? h('td', { class: 'num muted-cell', text: '—' })
+      : tdInput('ns', w, 'nch', 'w', w.id, { step: '0.25' }));
+    tr.appendChild(isFix
+      ? h('td', { class: 'num muted-cell', text: '—' })
+      : tdInput('ns', w, 'sks', 'w', w.id, { step: '0.5' }));
+    // фикс-строки: сумма редактируется прямо в таблице; обычные: расчёт НЧ/СКС
+    tr.appendChild(isFix
+      ? tdInput('n', w, 'fix', 'w', w.id)
+      : h('td', { class: 'num', text: C.fmtMoney(rw.sum) }));
     tr.appendChild(h('td', null, [h('button', { class: 'x', title: 'Удалить строку', onclick: function () { removeWork(w.id); }, text: '✕' })]));
     rows.push(tr);
   });
@@ -3664,7 +3688,9 @@ function viewPerson() {
     ]));
   }
 
-  var tbl = h('table', { class: 'grid' }, rows);
+  // wide: 10 колонок с полями ввода — даём таблице горизонтальную прокрутку,
+  // а не обрезаем содержимое (SAP, адрес, наименование работ)
+  var tbl = h('table', { class: 'grid wide' }, rows);
   card.appendChild(h('div', { class: 'tw' }, [tbl]));
 
   // плюс-доплаты (ДОП.СМЕНА и т.п.)
@@ -3695,6 +3721,7 @@ function viewPerson() {
 
   var actions = h('div', { class: 'btnrow noprint', style: 'margin-top:4px' }, [
     h('button', { class: 'btn primary', onclick: function () { addWork(ui.emp); }, text: '+ Работа' }),
+    h('button', { class: 'btn', onclick: function () { addPPR(ui.emp); }, text: '+ ППР' }),
     h('button', { class: 'btn', onclick: pickFromCatalog, text: '⊞ Из справочника' }),
     h('button', { class: 'btn', onclick: function () { addExtra(ui.emp, 'dopy'); }, text: '+ Доплата (ГСМ)' }),
     h('button', { class: 'btn', onclick: addSampleWorks, text: 'Добавить пример' }),
@@ -3724,9 +3751,10 @@ function tdWorkDesc(w) {
     list: DATALIST_ID,
     placeholder: 'Начните писать или выберите из списка',
     value: w.desc || '',
-    style: 'min-width:260px',
+    style: 'min-width:8em',
     oninput: function () {
       w.desc = this.value;
+      fitInput(this);
       // живая рекомендация из справочника
       var t = findCatalogByName(this.value);
       if (t) {
@@ -3773,7 +3801,7 @@ function tdInput(kind, obj, field, kindArr, id, opts) {  opts = opts || {};
     step: opts.step || (kind === 'ns' ? '0.25' : undefined),
     inputmode: isNum ? 'decimal' : undefined,
     list: opts.list,
-    placeholder: opts.placeholder,
+    placeholder: opts.ph || opts.placeholder,
     oninput: function () {
       var v = this.value;
       if (isNum) {
@@ -3781,6 +3809,7 @@ function tdInput(kind, obj, field, kindArr, id, opts) {  opts = opts || {};
         obj[field] = (n == null && v !== '') ? obj[field] : (v === '' ? null : n);
       } else {
         obj[field] = v;
+        fitInput(this);
       }
       this.classList.toggle('bad', false);
       if (opts.onhook) opts.onhook(this, obj, field, false);
@@ -3885,8 +3914,8 @@ function rerenderNumbers() {
         }
         continue;
       }
-      if (tr.className === 'total' && tr.children[9]) {
-        tr.children[9].textContent = C.fmtMoney(calc.dopy);
+      if (tr.className === 'total' && tr.children[8]) {
+        tr.children[8].textContent = C.fmtMoney(calc.dopy);
       }
     }
   }
@@ -3903,6 +3932,39 @@ function addWork(empId, preset) {
   saveSoon();
   render();
   return w;
+}
+
+/** ППР — планово-предупредительный ремонт: строка с фиксированной суммой
+ *  (500 ₽ по умолчанию, как в исходных файлах), без ЗНО и НЧ/СКС.
+ *  Вводить по одной строке на магазин; сумма правится в колонке СУММА. */
+function addPPR(empId) {
+  var w = addWork(empId, {
+    desc: 'ППР', fix: 500, zno: '', nch: null, sks: null
+  });
+  toast('ППР добавлено: 500 ₽ (сумму можно изменить в колонке СУММА)');
+  return w;
+}
+
+/** Автоширина текстового инпута по содержимому: длинные адреса и наименования
+ *  работ расширяют ячейку, а не обрезаются. Считаем через canvas (быстро и без
+ *  перекомпоновки DOM). min — не уже 8em, max — не шире 34em (дальше скролл
+ *  внутри поля, чтобы таблица не разъезжалась на экран). */
+function fitInput(inp) {
+  if (!inp || inp.type === 'number') return;
+  var v = inp.value || inp.placeholder || '';
+  var ctx = fitInput._ctx || (fitInput._ctx = document.createElement('canvas').getContext('2d'));
+  ctx.font = getComputedStyle(inp).font;
+  var w = Math.ceil(ctx.measureText(v).width) + 48;   // + паддинги, рамка, каретка и скроллбар
+  var em = parseFloat(getComputedStyle(inp).fontSize) || 13;
+  // max 42em: длинные наименования («ТС5 Проект. Монтаж КСО/Демонтаж РКУ + замена NCR гр40»
+  // ~32em) влезают целиком; таблица при этом скроллится в .tw, а не рвёт вёрстку
+  w = Math.max(8 * em, Math.min(42 * em, w));
+  inp.style.width = w + 'px';
+}
+
+function refitInputs(root) {
+  var scope = root || document;
+  $all('table.grid.wide input.in[type=text]', scope).forEach(fitInput);
 }
 
 /** Пополнение справочника из новой работы (название + НЧ/СКС заданы). */
