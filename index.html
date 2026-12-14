@@ -103,6 +103,21 @@ td .x{
 }
 td .x:hover{color:var(--red);background:#fff1f2}
 
+/* ✕ всегда на виду: колонка удаления прилипает к правому краю,
+   чтобы кнопку не приходилось искать прокруткой (таблица работ шире экрана) */
+table.grid th:last-child,
+table.grid td:last-child{
+  position:sticky;right:0;z-index:5;
+  background:var(--card);
+  box-shadow:-1px 0 0 var(--line);   /* граница, которая едет вместе с ячейкой
+                                        (border при border-collapse:collapse остаётся на месте) */
+}
+table.grid th:last-child{background:var(--blue-bg);z-index:6}
+table.grid tr.hl:hover td:last-child{background:#f6faff}
+table.grid tr.total td:last-child{background:var(--gray-bg)}
+table.grid tr.grand td:last-child{background:var(--green-bg)}
+table.grid tr.pink td:last-child{background:var(--pink-bg)}
+
 /* ---------- ввод ---------- */
 .in{
   border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:#fff;
@@ -2301,10 +2316,16 @@ function textToRows(text) {
   return rows.filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
 }
 
-/** Нормализация заголовка для сравнения. */
+/** Нормализация заголовка для сравнения.
+ *  Латинские буквы-двойники сворачиваются в кириллицу: OCR часто читает
+ *  «Номер» как «Homep» (латинские H, o, m, e, p похожи на Н, о, м, е, р).
+ *  Свёртка применяется и к ключам HEAD_KEYS, поэтому «Sap» -> «sар» совпадает
+ *  с ключом «sap» после той же свёртки. */
+var LAT2CYR = { a: 'а', b: 'в', c: 'с', e: 'е', h: 'н', k: 'к', m: 'м', o: 'о', p: 'р', t: 'т', x: 'х', y: 'у' };
 function normHead(s) {
   return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е')
-    .replace(/[«»"']/g, '').replace(/\s+/g, ' ').trim();
+    .replace(/[«»"']/g, '').replace(/\s+/g, ' ').trim()
+    .replace(/[abcehkmoptxy]/g, function (ch) { return LAT2CYR[ch] || ch; });
 }
 
 /** Карта заголовков: имя колонки -> индекс. Ищем по ключевым словам. */
@@ -2321,6 +2342,11 @@ var HEAD_KEYS = [
   [['группы'], 'group'],
   [['клиент'], 'client']
 ];
+
+// ключи сворачиваем той же свёрткой, что и текст ячеек (лат. двойники -> кириллица)
+HEAD_KEYS.forEach(function (hk) {
+  hk[0] = hk[0].map(function (k) { return normHead(k); });
+});
 
 function mapHeaders(rows) {
   // ищем строку-заголовок в первых 5 строках: где >= 2 опознаваемых колонок
@@ -2361,12 +2387,15 @@ function cleanCell(s) {
 }
 
 /** SAP-код из OCR: кириллические двойники -> латиница (Х858 -> X858, В40Н -> B40H).
- *  Сначала toUpperCase (строчная кириллица х -> Х), потом замена двойников, потом чистка. */
+ *  Сначала toUpperCase (строчная кириллица х -> Х), потом замена двойников, потом чистка.
+ *  Упрощения для типовых «трудных» символов в SAP-кодах: У -> 4, З -> 3, О -> 0,
+ *  Ч -> 4 (визуально близкие глифы, в реальных SAP-кодах Х5 это цифры/латиница). */
 function fixSap(s) {
   return String(s == null ? '' : s).toUpperCase()
     .replace(/[Х]/g, 'X').replace(/[В]/g, 'B').replace(/[Н]/g, 'H')
     .replace(/[К]/g, 'K').replace(/[М]/g, 'M').replace(/[С]/g, 'C')
     .replace(/[О]/g, 'O').replace(/[Р]/g, 'P').replace(/[Т]/g, 'T')
+    .replace(/[У]/g, '4').replace(/[З]/g, '3').replace(/[Ч]/g, '4')
     .replace(/[^A-Z0-9]/g, '');
 }
 
@@ -2427,6 +2456,22 @@ function parse(input) {
     var row = rows[r];
     var numRaw = row[head.map.num];
     var num = cellStr(numRaw).replace(/\s/g, '');
+    // запасной поиск при сдвиге колонок (вставка без табов/склеенная):
+    // ищем в строке токен «6-9 цифр», похожий на номер заявки, если в колонке его нет
+    if (!/^(\d{6,}|зно\s*\d{6,})$/i.test(num)) {
+      var found = null;
+      for (var ci = 0; ci < row.length; ci++) {
+        if (ci === head.map.num) continue;
+        var cand = cellStr(row[ci]).replace(/\s/g, '');
+        var mC = /(?:зно)?(\d{8,9})/.exec(cand);
+        if (mC && /^0\d/.test(mC[1])) { found = mC[1]; break; }  // «018222134» всегда с ведущим 0
+      }
+      if (found) num = found;
+    }
+    // номер заявки: «018222134» либо «ЗНО 017356771» (префикс из соседней ячейки
+    // попадает в колонку при OCR/склейке) — берём последние 6+ цифр из ячейки
+    var mNum = /(\d{6,})\s*$/.exec(num);
+    if (mNum) num = mNum[1];
     // номер заявки: строка «018222134» или число 18222134
     if (/^\d{6,}$/.test(num)) { /* ок */ }
     else if (typeof numRaw === 'number' && /^\d{6,}$/.test(String(numRaw))) num = String(numRaw);
@@ -2483,7 +2528,7 @@ function splitClientCell(cells) {
   cells.forEach(function (c) {
     var words = c.label.split(' ');
     // 1) одиночная ячейка-иконка «бар» — это заголовок Sap
-    if (words.length === 1 && /^бар|sap$/i.test(normHead(words[0]))) {
+    if (words.length === 1 && /^(бар|sap)$/.test(normHead(words[0]))) {
       out.push({ x0: c.x0, x1: c.x1, label: 'Sap' });
       return;
     }
@@ -2529,24 +2574,95 @@ function fromWords(words) {
   // 2) границы колонок из ячеек заголовка
   var colX = bordersFromCells(best.cells);
 
-  // 3) данные: линии ниже заголовка
-  var matrix = [];
+  // 2b) уточнение границ по данным: заголовки бывают уже данных
+  //     («Адрес» 48px, а «г.Карталы, Братьев Кашириных ул, 36» — 300px)
+  var dataLines = [];
   for (var j = 0; j < lines.length; j++) {
     if (lines[j] === best.line) continue;
     if (lines[j].y0 < best.line.y1 - 2) continue;
-    var row = assembleRow(lines[j], colX);
-    if (row) matrix.push(row);
+    dataLines.push(lines[j]);
   }
+  colX = refineBorders(colX, dataLines);
+
+  // 3) данные: линии ниже заголовка
+  var matrix = [];
+  dataLines.forEach(function (L) {
+    var row = assembleRow(L, colX);
+    if (row) matrix.push(row);
+  });
   if (!matrix.length) return { ok: false, error: 'Строки с заявками не найдены под заголовком' };
   var headerRow = colX.map(function (c) { return c.label; });
   return parse({ rows: [headerRow].concat(matrix) });
+}
+
+/** Уточнение x-границ колонок по строкам данных.
+ *  Заголовок бывает у́же данных («Адрес» ~48px, а адрес магазина — 300px),
+ *  и хвост адреса уезжает в соседнюю колонку. Для каждой пары соседних колонок
+ *  собираем «кандидаты в разрез»: середины межсловных пробелов ≥10px из строк
+ *  данных, попавшие в пределы пары. Кластеризуем (±15px) и режем по кластеру,
+ *  который покрывает больше всего строк; при равенстве — ближе к границе
+ *  по заголовку. Так граница «Адрес|Сформировано» находится по пробелу между
+ *  «…ул., 22» и «31.08.2026» (~1860px), а не по узкому заголовку (~1734px). */
+function refineBorders(colX, dataLines) {
+  if (!colX.length || !dataLines.length) return colX;
+  var need = Math.max(2, Math.ceil(dataLines.length / 2));  // кластер должен покрывать ≥50% строк
+  for (var i = 1; i < colX.length; i++) {
+    var left = colX[i - 1], right = colX[i];
+    var lo = left.x0 + 20, hi = right.x1 - 20;
+    if (hi - lo < 40) continue;                 // пара слишком узка — не рискуем
+    var headMid = Math.round((left.x1 + right.x0) / 2);
+    // кандидаты: { mid: [строки] }
+    var cand = [];
+    dataLines.forEach(function (L, li) {
+      var ws = L.words;
+      for (var w = 1; w < ws.length; w++) {
+        var gap = ws[w].x0 - ws[w - 1].x1;
+        if (gap < 10) continue;                 // внутриячеечный пробел
+        var mid = Math.round((ws[w].x0 + ws[w - 1].x1) / 2);
+        if (mid <= lo || mid >= hi) continue;
+        cand.push({ mid: mid, line: li });
+      }
+    });
+    if (!cand.length) continue;
+    cand.sort(function (a, b) { return a.mid - b.mid; });
+    // кластеры по ±15px; считаем покрытие строками
+    var best = null;
+    var s = 0;
+    while (s < cand.length) {
+      var e = s;
+      while (e + 1 < cand.length && cand[e + 1].mid - cand[s].mid <= 15) e++;
+      var linesSet = {};
+      var sum = 0;
+      for (var q = s; q <= e; q++) { linesSet[cand[q].line] = 1; sum += cand[q].mid; }
+      var cov = Object.keys(linesSet).length;
+      var cut = Math.round(sum / (e - s + 1));
+      var score = cov * 1000 - Math.abs(cut - headMid);   // покрытие важнее близости
+      if (!best || score > best.score) best = { score: score, cov: cov, cut: cut };
+      s = e + 1;
+    }
+    if (best && best.cov >= need) {
+      var cut2 = best.cut;
+      // не даём колонкам стать тоньше 25px
+      if (cut2 - left.x0 >= 25 && right.x1 - cut2 >= 25) {
+        left.x1 = cut2;
+        right.x0 = cut2;
+      }
+    }
+  }
+  return colX;
 }
 
 /** Ячейки заголовочной линии: разрез по промежуткам > COL_GAP, затем дочистка:
  *  внутри ячейки может начинаться известная подпись («В раб... — Ответственный»).
  *  Мусорные слова-иконки («—», «№», «v») в начало подписи не идут. */
 function cutHeaderCells(L) {
-  var words = L.words.slice().sort(function (a, b) { return a.x0 - b.x0; });
+  // мусорные слова-иконки в заголовке («—», «у», «v»): один знак, обычно
+  // склеен с соседним словом и расширяет ячейку вглубь чужой колонки — выкидываем.
+  // «№» оставляем: это возможная подпись колонки с номером заявки.
+  var words = L.words.filter(function (w) {
+    var t = w.text.trim();
+    return t.length > 1 || t === '№';
+  }).sort(function (a, b) { return a.x0 - b.x0; });
   var cells = [];
   var cur = null;
   words.forEach(function (w) {
@@ -2747,24 +2863,44 @@ function apply(state, parsed, opts) {
     else if (ym) rowYm = ym;
     else rowYm = { y: (state.ui && state.ui.year) || 2026, m: (state.ui && state.ui.month != null ? state.ui.month : 9) };
 
-    // сотрудник: полное ФИО, либо любое слово из CRM-строки совпало с фамилией
-    // («Егор Чупров» — CRM пишет «имя фамилия», а в программе «Чупров Николай Аркадьевич»)
+    // сотрудник: CRM пишет «Имя Фамилия» (валентин шилин), программа — «Фамилия Имя Отчество».
+    // Подбираем лучшего по схожести: фамилия (первое слово ФИО) весит больше имени.
+    // Переименовывать сотрудников под формат CRM не нужно — матчинг по любому совпадению слов.
     var emp = null;
     if (opts.empId) {
       emp = state.emps.filter(function (e) { return e.id === opts.empId; })[0] || null;
     } else if (r.emp) {
       var s = r.emp.toLowerCase().replace(/ё/g, 'е').trim();
-      var words = s.split(/\s+/);
-      var hits = state.emps.filter(function (e) {
+      var words = s.split(/\s+/).filter(function (w) { return w.length > 1; });
+      var scored = [];
+      state.emps.forEach(function (e) {
         var f = String(e.fio || '').toLowerCase().replace(/ё/g, 'е').trim();
-        if (f === s) return true;
+        if (!f) return;
         var fams = f.split(/\s+/);
-        return words.some(function (w) {
-          return fams.indexOf(w) >= 0;   // слово из CRM-строки = фамилия или имя в программе
-        });
+        var fam = fams[0];                       // в программе фамилия — первое слово
+        var name = fams[1] || '';
+        var sc = 0;
+        if (f === s) sc = 4;                     // точное совпадение всей строки
+        else {
+          words.forEach(function (w) {
+            if (w === fam) sc += 2;              // слово = фамилия
+            else if (name && w === name) sc += 1; // слово = имя
+            else if (fams.indexOf(w) >= 0) sc += 0.5; // отчество/прочее
+          });
+        }
+        if (sc > 0) scored.push({ emp: e, sc: sc });
       });
-      if (hits.length === 1) emp = hits[0];
-      else if (!hits.length) {
+      scored.sort(function (a, b) { return b.sc - a.sc; });
+      if (scored.length && (scored.length === 1 || scored[0].sc > scored[1].sc)) {
+        emp = scored[0].emp;                     // лучший, и он строго лучше второго
+      } else if (scored.length) {
+        rep.warnings.push('«' + r.emp + '» — несколько похожих сотрудников (' +
+          scored.slice(0, 3).map(function (x) { return x.emp.fio; }).join(', ') +
+          '), строка пропущена: уточните ФИО');
+        rep.skipped++;
+        return;
+      }
+      if (!emp && !scored.length) {
         // нет совпадений — создать нового сотрудника по имени из CRM
         var nm = r.emp;
         emp = { id: C.nextId(state), fio: nm, loc: '', phone: '', employment: '', terms: '', oklad: null, rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: '' };
