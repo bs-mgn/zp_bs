@@ -217,6 +217,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
   </div>
   <div class="hspace"></div>
   <button class="hbtn" data-act="import-x">📂 Импорт .xlsx</button>
+  <button class="hbtn" data-act="import-crm">📋 CRM-выборка</button>
   <button class="hbtn primary" data-act="excel">⬇ Excel</button>
 </header>
 <nav class="tabs" id="tabs"></nav>
@@ -2143,6 +2144,321 @@ return {
 
 <script>
 /**
+ * zp_crm.js — импорт выборки заявок из CRM (БИТ-24/Битрикс24-подобная).
+ *
+ * Как это работает у пользователя:
+ *  1. В CRM он делает выборку «Все заявки» по инженеру за прошлый месяц
+ *     (фильтр: Ответственный = инженер, Время завершения = прошлый месяц).
+ *  2. Выделяет таблицу с экрана, Ctrl+C, открывает нашу программу,
+ *     нажимает « CRM-выборка» и вставляет (Ctrl+V) в поле.
+ *  3. Модуль разбирает вставленный текст: строки таблицы, разделитель — таб.
+ *     Достаёт по колонкам: Номер (ЗНО), Sap, Адрес, Краткое описание,
+ *     Ответственный (кто делал), Время завершения (к какому месяцу относить).
+ *
+ * Формат строки из CRM при копировании (порядок как на экране):
+ *   Номер | Статус | … | Ответственный | Группы | Наряд | SLA | Крайний срок |
+ *   Время завершения | Адрес | Сформировано | ЗНО ориг. | Клиент | Sap | Краткое описание
+ * Заголовки приходят тоже (первая строка таблицы), поэтому ищем колонки
+ * по названиям, а не по позициям — порядок столбцов в CRM может меняться.
+ *
+ * Экспорт: ZPCrm.parse(text) -> { rows:[{zno,sap,address,desc,emp,resolved}], meta },
+ *          ZPCrm.apply(state, parsed, ui, opts) -> отчёт.
+ */
+(function (root, factory) {
+  var deps = factory();
+  if (typeof module !== 'undefined' && module.exports) { module.exports = deps; }
+  root.ZPCrm = deps;
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+'use strict';
+
+var C = (typeof ZPCore !== 'undefined') ? ZPCore
+      : (typeof require !== 'undefined' ? require('./zp_core.js') : null);
+
+/* ---------- разбор вставленного текста ---------- */
+
+/** Таблица -> массив строк-массивов. Понимает таб-разделители (Ctrl+C из web-CRM)
+ *  и многострочные ячейки в кавычках (реже, но бывает при экспорте). */
+function textToRows(text) {
+  text = String(text == null ? '' : text).replace(/\u00a0/g, ' ');
+  var lines = text.split(/\r\n|\n|\r/);
+  var rows = [];
+  var cur = null, inQ = false;
+  for (var li = 0; li < lines.length; li++) {
+    var line = lines[li];
+    var cells = [];
+    var buf = '';
+    for (var i = 0; i <= line.length; i++) {
+      var ch = line[i];
+      if (ch === '"') { inQ = !inQ; continue; }
+      if ((ch === '\t' || ch == null) && !inQ) { cells.push(buf); buf = ''; continue; }
+      buf += ch;
+    }
+    if (line === '' && !inQ) { // пустая строка = конец таблицы/промежуток
+      if (cur && cur.some(function (c) { return c.trim(); })) { rows.push(cur); cur = null; }
+      continue;
+    }
+    if (cur == null) cur = [];
+    for (var k = 0; k < cells.length; k++) cur.push(cells[k]); // многострочные ячейки склеиваем
+    if (!inQ) { rows.push(cur); cur = null; }
+  }
+  if (cur) rows.push(cur);
+  return rows.filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
+}
+
+/** Нормализация заголовка для сравнения. */
+function normHead(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е')
+    .replace(/[«»"']/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** Карта заголовков: имя колонки -> индекс. Ищем по ключевым словам. */
+var HEAD_KEYS = [
+  // [ключи для опознания, каноническое имя]
+  [['номер заявки', 'номер', '№'], 'num'],
+  [['зно'], 'zno'],
+  [['краткое описание', 'описание'], 'desc'],
+  [['адрес'], 'address'],
+  [['sap'], 'sap'],
+  [['ответственный', 'исполнитель', 'инженер'], 'emp'],
+  [['время завершения', 'завершение', 'дата завершения'], 'resolved'],
+  [['сформировано', 'создано'], 'created'],
+  [['статус'], 'status'],
+  [['группы'], 'group'],
+  [['клиент'], 'client']
+];
+
+function mapHeaders(rows) {
+  // ищем строку-заголовок в первых 5 строках: где >= 2 опознаваемых колонок
+  for (var r = 0; r < Math.min(rows.length, 5); r++) {
+    var map = {};
+    var found = 0;
+    (rows[r] || []).forEach(function (cell, ci) {
+      var nh = normHead(cell);
+      if (!nh) return;
+      for (var k = 0; k < HEAD_KEYS.length; k++) {
+        if (map[HEAD_KEYS[k][1]] != null) continue;
+        if (HEAD_KEYS[k][0].some(function (key) { return nh === key || nh.indexOf(key) === 0; })) {
+          map[HEAD_KEYS[k][1]] = ci; found++;
+        }
+      }
+    });
+    if (found >= 3) return { hdrRow: r, map: map };
+  }
+  return null;
+}
+
+/** Достать значение по каноническому имени колонки. */
+function cell(row, map, name) {
+  var i = map[name];
+  if (i == null || i >= row.length) return '';
+  return String(row[i] == null ? '' : row[i]).trim();
+}
+
+/** «Х5/П Х738 — Демонтаж кассы» из колонок Клиент+Sap+Описание — на случай,
+ *  если CRM отдаёт их одной строкой (зависит от того, что выделено при копировании). */
+function splitTail(s) {
+  // убираем возможный префикс клиента и тире
+  var m = /^([A-Z0-9]{3,4}|[A-Z][0-9][A-Z0-9]{1,2})\s+—?\s*(.+)$/.exec(s);
+  return m ? { sap: m[1], desc: m[2] } : null;
+}
+
+/** Разбор вставленного текста CRM-выборки. */
+function parse(text) {
+  var rows = textToRows(text);
+  if (!rows.length) return { ok: false, error: 'Пустая вставка' };
+  var head = mapHeaders(rows);
+  if (!head) return { ok: false, error: 'Не нашёл заголовки таблицы (нужны колонки: Номер, Адрес, Краткое описание, Sap)' };
+
+  var out = [];
+  for (var r = head.hdrRow + 1; r < rows.length; r++) {
+    var row = rows[r];
+    var num = cell(row, head.map, 'num');
+    if (!/^\d{6,}$/.test(num)) continue;              // строки данных начинаются с № заявки
+    var zno = num.replace(/^0+(?=\d)/, '');
+    var sap = cell(row, head.map, 'sap');
+    var desc = cell(row, head.map, 'desc');
+    var address = cell(row, head.map, 'address');
+    // живучесть к смещению: если описание за границей строки (обрезали хвост при копировании),
+    // берём последнюю непустую ячейку как описание, предпоследнюю — как SAP.
+    if (!desc) {
+      var ne = [];
+      for (var q = 0; q < row.length; q++) if (String(row[q] || '').trim()) ne.push(String(row[q]).trim());
+      if (ne.length >= 2) {
+        desc = ne[ne.length - 1];
+        if (!sap && /^[A-Z0-9]{3,4}$/.test(ne[ne.length - 2])) sap = ne[ne.length - 2];
+      }
+    }
+    // если sap/desc не нашлись отдельными колонками — возможно, они в описании
+    if (!sap && desc) {
+      var tail = splitTail(desc);
+      if (tail) { sap = tail.sap; desc = tail.desc; }
+    }
+    if (!desc) continue;
+    out.push({
+      zno: zno,
+      sap: sap.toUpperCase(),
+      address: address,
+      desc: desc.replace(/\s+/g, ' ').trim(),
+      emp: cell(row, head.map, 'emp'),
+      resolved: cell(row, head.map, 'resolved'),
+      created: cell(row, head.map, 'created'),
+      status: cell(row, head.map, 'status'),
+      raw: row
+    });
+  }
+  if (!out.length) return { ok: false, error: 'Строки с заявками не найдены (ищу колонку «Номер» с 6+ цифрами)' };
+  return { ok: true, rows: out, count: out.length };
+}
+
+/* ---------- сопоставление со справочником типовых работ ---------- */
+
+/** Токенизация для сравнения описаний. */
+function tokens(s) {
+  return String(s || '').toLowerCase().replace(/ё/g, 'е')
+    .split(/[^а-яa-z0-9]+/).filter(function (w) { return w.length >= 2; });
+}
+
+/** Ищем работу в справочнике по описанию. Возвращаем запись | null.
+ *  Сначала точное совпадение, затем по всем значимым словам. */
+function matchCatalog(state, desc) {
+  var cat = (state && state.catalog) || [];
+  var d = String(desc || '').toLowerCase().replace(/ё/g, 'е').trim();
+  if (!d) return null;
+  // 1) точное
+  for (var i = 0; i < cat.length; i++) {
+    if (String(cat[i].name).toLowerCase().replace(/ё/g, 'е').trim() === d) return cat[i];
+  }
+  // 2) все слова описания есть в названии (порядок не важен)
+  var dt = tokens(d);
+  if (!dt.length) return null;
+  var best = null, bestScore = 0;
+  cat.forEach(function (t) {
+    var n = String(t.name || '').toLowerCase().replace(/ё/g, 'е');
+    var nt = tokens(n);
+    if (!nt.length) return;
+    var hit = 0;
+    dt.forEach(function (w) {
+      if (nt.some(function (x) { return x === w || x.indexOf(w) === 0 || w.indexOf(x) === 0; })) hit++;
+    });
+    var score = hit / dt.length;
+    if (score > bestScore && score >= 0.65) { bestScore = score; best = t; }  // ≥65% слов совпало
+  });
+  return best;
+}
+
+/* ---------- определение месяца ---------- */
+
+var MONTH_WORDS = {
+  'январ': 0, 'феврал': 1, 'март': 2, 'апрел': 3, 'май': 4, 'мае': 4, 'июн': 5, 'июл': 6,
+  'август': 7, 'сентябр': 8, 'октябр': 9, 'ноябр': 10, 'декабр': 11
+};
+
+/** «03.11.2026 02:31» -> {y, m}. Даты из CRM — дд.мм.гггг. */
+function parseRuDate(s) {
+  var m = /(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})/.exec(String(s || ''));
+  if (!m) return null;
+  var d = +m[1], mo = +m[2], y = +m[3];
+  if (mo < 1 || mo > 12) return null;
+  return { y: y, m: mo - 1, d: d };
+}
+
+/* ---------- применить к состоянию ---------- */
+
+/**
+ * apply(state, parsed, opts):
+ *  - state: состояние программы;
+ *  - parsed: результат parse();
+ *  - opts: { y, m } — месяц, к которому отнести (по умолчанию из «времени завершения» первой строки);
+ *  - opts.empId: если указан — все строки этому сотруднику (иначе — по колонке «Ответственный»).
+ * Возвращает отчёт для показа пользователю.
+ */
+function apply(state, parsed, opts) {
+  opts = opts || {};
+  var rep = { rows: 0, added: 0, skipped: 0, matched: 0, learned: 0, byEmp: {}, warnings: [] };
+
+  // месяц: из опций, иначе из первой разобранной даты
+  var ym = null;
+  if (opts.y != null && opts.m != null) ym = { y: opts.y, m: opts.m };
+  else {
+    for (var i = 0; i < parsed.rows.length; i++) {
+      var dt = parseRuDate(parsed.rows[i].resolved);
+      if (dt) { ym = { y: dt.y, m: dt.m }; break; }
+    }
+  }
+  if (!ym) { rep.warnings.push('не удалось определить месяц — взял текущий выбранный в программе'); }
+
+  parsed.rows.forEach(function (r) {
+    // месяц строки: preferring время завершения
+    var rowYm = null;
+    var dt = parseRuDate(r.resolved);
+    if (dt) rowYm = { y: dt.y, m: dt.m };
+    else if (ym) rowYm = ym;
+    else rowYm = { y: (state.ui && state.ui.year) || 2026, m: (state.ui && state.ui.month != null ? state.ui.month : 9) };
+
+    // сотрудник: полное ФИО, либо любое слово из CRM-строки совпало с фамилией
+    // («Егор Чупров» — CRM пишет «имя фамилия», а в программе «Чупров Николай Аркадьевич»)
+    var emp = null;
+    if (opts.empId) {
+      emp = state.emps.filter(function (e) { return e.id === opts.empId; })[0] || null;
+    } else if (r.emp) {
+      var s = r.emp.toLowerCase().replace(/ё/g, 'е').trim();
+      var words = s.split(/\s+/);
+      var hits = state.emps.filter(function (e) {
+        var f = String(e.fio || '').toLowerCase().replace(/ё/g, 'е').trim();
+        if (f === s) return true;
+        var fams = f.split(/\s+/);
+        return words.some(function (w) {
+          return fams.indexOf(w) >= 0;   // слово из CRM-строки = фамилия или имя в программе
+        });
+      });
+      if (hits.length === 1) emp = hits[0];
+      else if (!hits.length) {
+        // нет совпадений — создать нового сотрудника по имени из CRM
+        var nm = r.emp;
+        emp = { id: C.nextId(state), fio: nm, loc: '', phone: '', employment: '', terms: '', oklad: null, rateNCH: null, rateSKS: null, labelNCH: '', labelSKS: '' };
+        state.emps.push(emp);
+        rep.warnings.push('создан сотрудник «' + nm + '» (из колонки «Ответственный»)');
+      }
+    }
+    if (!emp) { rep.skipped++; if (rep.warnings.length < 8) rep.warnings.push('«' + (r.emp || '—') + '» не найден в списке сотрудников — строка пропущена'); return; }
+
+    // дедупликация: не тащить одну и ту же заявку дважды
+    var dup = state.works.some(function (w) {
+      return w.zno === r.zno && w.emp === emp.id && w.y === rowYm.y && w.m === rowYm.m && String(w.desc || '') === r.desc;
+    });
+    if (dup) { rep.skipped++; return; }
+
+    // сопоставление со справочником
+    var t = matchCatalog(state, r.desc);
+    var w = {
+      id: C.nextId(state), emp: emp.id, y: rowYm.y, m: rowYm.m,
+      sap: r.sap || '', address: r.address || '', zno: r.zno,
+      qty: t && t.qty ? t.qty : 1, desc: r.desc,
+      nch: t && t.nch != null ? t.nch : null,
+      sks: t && t.sks != null ? t.sks : null
+    };
+    state.works.push(w);
+    rep.added++;
+    if (t) rep.matched++;
+    // самообучение справочника: если НЧ/СКС у строки нет — подучиться нечему
+    if (!t) {
+      rep.warnings.push('«' + r.desc + '» — нет в справочнике, НЧ/СКС проставьте вручную');
+    }
+    var k = emp.fio + ' (' + C.MONTHS[rowYm.m] + ' ' + rowYm.y + ')';
+    rep.byEmp[k] = (rep.byEmp[k] || 0) + 1;
+  });
+
+  rep.rows = parsed.count;
+  return rep;
+}
+
+return { parse: parse, apply: apply, matchCatalog: matchCatalog, parseRuDate: parseRuDate, textToRows: textToRows };
+});
+
+</script>
+
+<script>
+/**
  * zp_ui.js — контроллер интерфейса (DOM).
  * Встраивается после zp_core.js, zp_xlsx.js, zp_import.js.
  * this глобальный: window/UI.
@@ -2151,6 +2467,7 @@ return {
 'use strict';
 
 var C = global.ZPCore, X = global.ZPXlsx, I = global.ZPImport, ST = global.ZPStores;
+var CR = global.ZPCrm;
 var STORES = ST || [];   // [sap, № магазина, адрес]
 
 /* ---------- утилиты DOM ---------- */
@@ -3342,6 +3659,13 @@ function helpDlg() {
   body.appendChild(h('p', null, ['Работайте как в Excel: вводите значение, ', h('kbd', null, 'Tab'), ' — следующая ячейка, ', h('kbd', null, 'Enter'), ' — вниз в том же столбце. Все суммы пересчитываются на лету.']));
   body.appendChild(h('h4', { text: 'Импорт .xlsx' }));
   body.appendChild(h('p', { text: 'Загружайте ваши текущие файлы: «файлики» по людям (листы «Доп работы и ППР») и общую таблицу. Программа узнаёт формат: ставки над столбцами, ОКЛАД/ДОПЫ справа, ГСМ строкой. Если файла по человеку нет — из общей таблицы возьмётся готовая сумма за месяц.' }));
+  body.appendChild(h('h4', { text: 'Заявки из CRM' }));
+  body.appendChild(h('p', { html:
+    'Кнопка «📋 CRM-выборка»: в CRM сделайте выборку заявок по инженеру за месяц, выделите таблицу, Ctrl+C, ' +
+    'вставьте в окно (Ctrl+V) и нажмите «➕ Добавить в работы». Номер заявки станет ЗНО, подтянутся SAP и адрес, ' +
+    'а НЧ/СКС подставятся из справочника по «Краткому описанию». Сотрудник — из колонки «Ответственный», ' +
+    'месяц — из «Время завершения». Повторная вставка не создаёт дублей.'
+  }));
   body.appendChild(h('div', { class: 'mfoot' }, [
     h('button', { class: 'btn primary', onclick: closeModal, text: 'Понятно' })
   ]));
@@ -3378,6 +3702,53 @@ function doImport(file) {
   };
   reader.onerror = function () { toast('Не удалось прочитать файл'); };
   reader.readAsArrayBuffer(file);
+}
+
+/* ---------- импорт CRM-выборки (вставка текстом) ---------- */
+
+function crmDlg() {
+  var body = h('div');
+  body.appendChild(h('h3', { text: 'Заявки из CRM' }));
+  body.appendChild(h('p', { class: 'sub', html:
+    '1. В CRM сделайте выборку по инженеру за месяц («Все заявки», фильтр «Ответственный» + «Прошлый месяц»). ' +
+    '2. Выделите таблицу с экрана и скопируйте (Ctrl+C). 3. Вставьте сюда (Ctrl+V) и нажмите «Разобрать».'
+  }));
+  var ta = h('textarea', { class: 'in', rows: '9', style: 'width:100%;font:12px/1.5 monospace',
+    placeholder: 'Номер\tАдрес\tSap\tКраткое описание…' });
+  body.appendChild(ta);
+  var rep = h('div', { class: 'sub', style: 'margin-top:6px' });
+  body.appendChild(rep);
+
+  var doParse = function () {
+    var p = CR.parse(ta.value);
+    if (!p.ok) { rep.textContent = '⚠ ' + p.error; rep.style.color = 'var(--red)'; return; }
+    rep.style.color = '';
+    rep.textContent = 'Найдено заявок: ' + p.count + '. Нажмите «Добавить в работы». Сотрудник возьмётся из колонки «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника по описанию.';
+  };
+  ta.addEventListener('input', function () { if (ta.value.trim()) doParse(); });
+
+  body.appendChild(h('div', { class: 'mfoot', style: 'margin-top:10px' }, [
+    h('button', { class: 'btn', onclick: doParse, text: 'Разобрать' }),
+    h('button', { class: 'btn primary', onclick: function () {
+      var p = CR.parse(ta.value);
+      if (!p.ok) { toast(p.error, 4200); return; }
+      var rpt = CR.apply(state, p, { y: ui.year, m: ui.month });
+      saveSoon();
+      render();
+      closeModal();
+      var parts = ['добавлено ' + rpt.added];
+      if (rpt.matched) parts.push('по справочнику ' + rpt.matched);
+      if (rpt.skipped) parts.push('пропущено ' + rpt.skipped);
+      var emps = Object.keys(rpt.byEmp).map(function (k) { return k + ': ' + rpt.byEmp[k]; });
+      var wtxt = (rpt.warnings || []).slice(0, 5).join('\n');
+      toast('CRM: ' + parts.join(', ') + (emps.length ? ' — ' + emps.join('; ') : ''), 5000);
+      if (rpt.warnings && rpt.warnings.length) {
+        setTimeout(function () { alert('Предупреждения:\n' + rpt.warnings.join('\n')); }, 300);
+      }
+    }, text: '➕ Добавить в работы' })
+  ]));
+  openModal(body);
+  setTimeout(function () { ta.focus(); }, 60);
 }
 
 function showImportReport(reports, fname) {
@@ -3490,6 +3861,7 @@ function bindGlobal() {
     if (act === 'm-prev') { shiftMonth(-1); }
     else if (act === 'm-next') { shiftMonth(1); }
     else if (act === 'excel') doExport();
+    else if (act === 'import-crm') { crmDlg(); }
     else if (act === 'import-x') {
       var inp = h('input', { type: 'file', accept: '.xlsx' });
       inp.style.display = 'none';
