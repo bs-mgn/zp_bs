@@ -2215,7 +2215,6 @@ function normHead(s) {
 var HEAD_KEYS = [
   // [ключи для опознания, каноническое имя]
   [['номер заявки', 'номер', '№'], 'num'],
-  [['зно'], 'zno'],
   [['краткое описание', 'описание'], 'desc'],
   [['адрес'], 'address'],
   [['sap'], 'sap'],
@@ -2247,13 +2246,6 @@ function mapHeaders(rows) {
   return null;
 }
 
-/** Достать значение по каноническому имени колонки. */
-function cell(row, map, name) {
-  var i = map[name];
-  if (i == null || i >= row.length) return '';
-  return String(row[i] == null ? '' : row[i]).trim();
-}
-
 /** «Х5/П Х738 — Демонтаж кассы» из колонок Клиент+Sap+Описание — на случай,
  *  если CRM отдаёт их одной строкой (зависит от того, что выделено при копировании). */
 function splitTail(s) {
@@ -2262,27 +2254,79 @@ function splitTail(s) {
   return m ? { sap: m[1], desc: m[2] } : null;
 }
 
-/** Разбор вставленного текста CRM-выборки. */
-function parse(text) {
-  var rows = textToRows(text);
+/** Значение ячейки -> строка. Числа Excel (серийные даты) приходят как «46356.7917»:
+ *  если колонка про дату — вернём «дд.мм.гггг чч:мм». Boolean «В работе» -> «да»/«нет». */
+function cellStr(v, isDate) {
+  if (v == null) return '';
+  if (typeof v === 'boolean') return v ? 'да' : 'нет';
+  var s = String(v).trim();
+  if (isDate && /^\d{5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) {
+    // серийная дата Excel: дней с 31.12.1899 (база 1900 с фиктивным 29.02.1900);
+    // 25569 = дней от эпохи 1900-базы до unix
+    var days = Math.floor(+s - 25569);
+    var ms = Math.round((+s - Math.floor(+s)) * 86400000);
+    var dt = new Date(ms + days * 86400000);
+    var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p2(dt.getDate()) + '.' + p2(dt.getMonth() + 1) + '.' + dt.getFullYear()
+      + ' ' + p2(dt.getHours()) + ':' + p2(dt.getMinutes());
+  }
+  return s;
+}
+
+/** Разбор вставленного текста ИЛИ матрицы из .xlsx (выгрузка из CRM).
+ *  Вход: текст (Ctrl+V из таблицы CRM) либо { sheets: [{name, rows}] } /
+ *  { rows: [[...]] } — уже прочитанная матрица. */
+function parse(input) {
+  var rows;
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    if (Array.isArray(input.rows)) rows = input.rows;                       // матрица одного листа
+    else if (Array.isArray(input.sheets)) {
+      // выгрузка CRM: лист «Все заявки» / первый непустой
+      var cand = null;
+      for (var s = 0; s < input.sheets.length; s++) {
+        var sh = input.sheets[s];
+        if (Array.isArray(sh.rows) && sh.rows.length) {
+          if (!cand || /все заявки|заявк/i.test(sh.name)) cand = sh.rows;
+        }
+      }
+      rows = cand;
+    }
+  }
+  if (rows == null) rows = textToRows(String(input == null ? '' : input));
+  rows = (rows || []).map(function (r) {
+    return (r || []).map(function (c) { return c == null ? '' : c; });
+  }).filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); });
   if (!rows.length) return { ok: false, error: 'Пустая вставка' };
   var head = mapHeaders(rows);
   if (!head) return { ok: false, error: 'Не нашёл заголовки таблицы (нужны колонки: Номер, Адрес, Краткое описание, Sap)' };
 
+  // какие колонки — даты (в xlsx приходят числами)
+  var dateCols = {};
+  ['resolved', 'created'].forEach(function (nm) {
+    if (head.map[nm] != null) dateCols[head.map[nm]] = true;
+  });
+
   var out = [];
   for (var r = head.hdrRow + 1; r < rows.length; r++) {
     var row = rows[r];
-    var num = cell(row, head.map, 'num');
-    if (!/^\d{6,}$/.test(num)) continue;              // строки данных начинаются с № заявки
+    var numRaw = row[head.map.num];
+    var num = cellStr(numRaw).replace(/\s/g, '');
+    // номер заявки: строка «018222134» или число 18222134
+    if (/^\d{6,}$/.test(num)) { /* ок */ }
+    else if (typeof numRaw === 'number' && /^\d{6,}$/.test(String(numRaw))) num = String(numRaw);
+    else continue;                                   // не строка заявки
     var zno = num.replace(/^0+(?=\d)/, '');
-    var sap = cell(row, head.map, 'sap');
-    var desc = cell(row, head.map, 'desc');
-    var address = cell(row, head.map, 'address');
+    var sap = cellStr(row[head.map.sap]);
+    var desc = cellStr(head.map.desc != null ? row[head.map.desc] : '');
+    var address = cellStr(head.map.address != null ? row[head.map.address] : '');
     // живучесть к смещению: если описание за границей строки (обрезали хвост при копировании),
     // берём последнюю непустую ячейку как описание, предпоследнюю — как SAP.
     if (!desc) {
       var ne = [];
-      for (var q = 0; q < row.length; q++) if (String(row[q] || '').trim()) ne.push(String(row[q]).trim());
+      for (var q = 0; q < row.length; q++) {
+        var qv = cellStr(row[q]);
+        if (qv) ne.push(qv);
+      }
       if (ne.length >= 2) {
         desc = ne[ne.length - 1];
         if (!sap && /^[A-Z0-9]{3,4}$/.test(ne[ne.length - 2])) sap = ne[ne.length - 2];
@@ -2299,10 +2343,10 @@ function parse(text) {
       sap: sap.toUpperCase(),
       address: address,
       desc: desc.replace(/\s+/g, ' ').trim(),
-      emp: cell(row, head.map, 'emp'),
-      resolved: cell(row, head.map, 'resolved'),
-      created: cell(row, head.map, 'created'),
-      status: cell(row, head.map, 'status'),
+      emp: head.map.emp != null ? cellStr(row[head.map.emp]) : '',
+      resolved: head.map.resolved != null ? cellStr(row[head.map.resolved], true) : '',
+      created: head.map.created != null ? cellStr(row[head.map.created], true) : '',
+      status: head.map.status != null ? cellStr(row[head.map.status]) : '',
       raw: row
     });
   }
@@ -3661,10 +3705,12 @@ function helpDlg() {
   body.appendChild(h('p', { text: 'Загружайте ваши текущие файлы: «файлики» по людям (листы «Доп работы и ППР») и общую таблицу. Программа узнаёт формат: ставки над столбцами, ОКЛАД/ДОПЫ справа, ГСМ строкой. Если файла по человеку нет — из общей таблицы возьмётся готовая сумма за месяц.' }));
   body.appendChild(h('h4', { text: 'Заявки из CRM' }));
   body.appendChild(h('p', { html:
-    'Кнопка «📋 CRM-выборка»: в CRM сделайте выборку заявок по инженеру за месяц, выделите таблицу, Ctrl+C, ' +
-    'вставьте в окно (Ctrl+V) и нажмите «➕ Добавить в работы». Номер заявки станет ЗНО, подтянутся SAP и адрес, ' +
-    'а НЧ/СКС подставятся из справочника по «Краткому описанию». Сотрудник — из колонки «Ответственный», ' +
-    'месяц — из «Время завершения». Повторная вставка не создаёт дублей.'
+    'Кнопка «📋 CRM-выборка». <b>Способ 1 (надёжный):</b> в CRM нажмите «Экспорт» — выгрузится .xlsx ' +
+    '(можно сразу по всем инженерам за месяц). Загрузите файл в диалог. <b>Способ 2:</b> выделите таблицу ' +
+    'на экране CRM, Ctrl+C, вставьте (Ctrl+V) — но при таком копировании браузер иногда склеивает колонки, ' +
+    'тогда файл надёжнее. Номер заявки станет ЗНО, подтянутся SAP и адрес, а НЧ/СКС подставятся из справочника ' +
+    'по «Краткому описанию». Сотрудник — из колонки «Ответственный», месяц — из «Время завершения». ' +
+    'Повторная загрузка не создаёт дублей.'
   }));
   body.appendChild(h('div', { class: 'mfoot' }, [
     h('button', { class: 'btn primary', onclick: closeModal, text: 'Понятно' })
@@ -3704,48 +3750,95 @@ function doImport(file) {
   reader.readAsArrayBuffer(file);
 }
 
-/* ---------- импорт CRM-выборки (вставка текстом) ---------- */
+/* ---------- импорт CRM-выборки (.xlsx или вставка) ---------- */
 
 function crmDlg() {
   var body = h('div');
   body.appendChild(h('h3', { text: 'Заявки из CRM' }));
   body.appendChild(h('p', { class: 'sub', html:
-    '1. В CRM сделайте выборку по инженеру за месяц («Все заявки», фильтр «Ответственный» + «Прошлый месяц»). ' +
-    '2. Выделите таблицу с экрана и скопируйте (Ctrl+C). 3. Вставьте сюда (Ctrl+V) и нажмите «Разобрать».'
+    '<b>Способ 1 (надёжный):</b> в CRM нажмите «Экспорт» (выгрузка .xlsx) — можно сразу по всем инженерам. ' +
+    'Загрузите файл сюда.<br><b>Способ 2:</b> выделите таблицу на экране CRM, Ctrl+C и вставьте в поле ниже (Ctrl+V).'
   }));
-  var ta = h('textarea', { class: 'in', rows: '9', style: 'width:100%;font:12px/1.5 monospace',
-    placeholder: 'Номер\tАдрес\tSap\tКраткое описание…' });
+  body.appendChild(h('div', { style: 'margin:8px 0 4px' }, [
+    h('button', { class: 'btn', onclick: function () {
+      var inp = h('input', { type: 'file', accept: '.xlsx' });
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        if (inp.files && inp.files[0]) crmReadFile(inp.files[0]);
+        inp.remove();
+      });
+      inp.click();
+    }, text: '📄 Загрузить выгрузку .xlsx' })
+  ]));
+  var ta = h('textarea', { class: 'in', rows: '7', style: 'width:100%;font:12px/1.5 monospace',
+    placeholder: '…или вставьте скопированную таблицу сюда (Ctrl+V)' });
   body.appendChild(ta);
   var rep = h('div', { class: 'sub', style: 'margin-top:6px' });
   body.appendChild(rep);
+  var fileBox = null;   // разобранная выгрузка из файла { name, parsed }
+  var source = null;    // чем «Добавить» отличается от «Разобрать»: текущий вход
+
+  var showReport = function (p, fname) {
+    rep.style.color = '';
+    rep.textContent = 'Файл «' + fname + '»: заявок ' + p.count + '. Нажмите «➕ Добавить в работы». ' +
+      'Сотрудник — из «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника.';
+  };
 
   var doParse = function () {
+    fileBox = null; source = null;
     var p = CR.parse(ta.value);
     if (!p.ok) { rep.textContent = '⚠ ' + p.error; rep.style.color = 'var(--red)'; return; }
     rep.style.color = '';
-    rep.textContent = 'Найдено заявок: ' + p.count + '. Нажмите «Добавить в работы». Сотрудник возьмётся из колонки «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника по описанию.';
+    source = p;
+    rep.textContent = 'Найдено заявок: ' + p.count + '. Нажмите «➕ Добавить в работы». Сотрудник возьмётся из колонки «Ответственный», месяц — из «Время завершения», НЧ/СКС — из справочника по описанию.';
   };
-  ta.addEventListener('input', function () { if (ta.value.trim()) doParse(); });
+  ta.addEventListener('input', function () { if (ta.value.trim()) doParse(); else { rep.textContent = ''; source = null; } });
+
+  // чтение выгрузки .xlsx
+  var crmReadFile = function (file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      Promise.resolve().then(function () { return X.readXlsx(reader.result); })
+        .then(function (book) {
+          var p = CR.parse(book);
+          if (!p.ok) { rep.textContent = '⚠ ' + p.error; rep.style.color = 'var(--red)'; return; }
+          fileBox = { name: file.name, parsed: p };
+          source = p;
+          ta.value = '';
+          showReport(p, file.name);
+        })
+        .catch(function (err) {
+          console.error(err);
+          rep.textContent = '⚠ Не удалось прочитать файл: ' + (err && err.message ? err.message : err);
+          rep.style.color = 'var(--red)';
+        });
+    };
+    reader.onerror = function () { toast('Не удалось прочитать файл'); };
+    reader.readAsArrayBuffer(file);
+  };
+
+  var doApply = function () {
+    var p = source || (ta.value.trim() ? CR.parse(ta.value) : null);
+    if (!p) { toast('Сначала вставьте таблицу или загрузите файл', 3200); return; }
+    if (!p.ok) { toast(p.error, 4200); return; }
+    var rpt = CR.apply(state, p, {});
+    saveSoon();
+    render();
+    closeModal();
+    var parts = ['добавлено ' + rpt.added];
+    if (rpt.matched) parts.push('по справочнику ' + rpt.matched);
+    if (rpt.skipped) parts.push('пропущено ' + rpt.skipped);
+    var emps = Object.keys(rpt.byEmp).map(function (k) { return k + ': ' + rpt.byEmp[k]; });
+    toast('CRM: ' + parts.join(', ') + (emps.length ? ' — ' + emps.join('; ') : ''), 5000);
+    if (rpt.warnings && rpt.warnings.length) {
+      setTimeout(function () { alert('Предупреждения:\n' + rpt.warnings.join('\n')); }, 300);
+    }
+  };
 
   body.appendChild(h('div', { class: 'mfoot', style: 'margin-top:10px' }, [
     h('button', { class: 'btn', onclick: doParse, text: 'Разобрать' }),
-    h('button', { class: 'btn primary', onclick: function () {
-      var p = CR.parse(ta.value);
-      if (!p.ok) { toast(p.error, 4200); return; }
-      var rpt = CR.apply(state, p, { y: ui.year, m: ui.month });
-      saveSoon();
-      render();
-      closeModal();
-      var parts = ['добавлено ' + rpt.added];
-      if (rpt.matched) parts.push('по справочнику ' + rpt.matched);
-      if (rpt.skipped) parts.push('пропущено ' + rpt.skipped);
-      var emps = Object.keys(rpt.byEmp).map(function (k) { return k + ': ' + rpt.byEmp[k]; });
-      var wtxt = (rpt.warnings || []).slice(0, 5).join('\n');
-      toast('CRM: ' + parts.join(', ') + (emps.length ? ' — ' + emps.join('; ') : ''), 5000);
-      if (rpt.warnings && rpt.warnings.length) {
-        setTimeout(function () { alert('Предупреждения:\n' + rpt.warnings.join('\n')); }, 300);
-      }
-    }, text: '➕ Добавить в работы' })
+    h('button', { class: 'btn primary', onclick: doApply, text: '➕ Добавить в работы' })
   ]));
   openModal(body);
   setTimeout(function () { ta.focus(); }, 60);
